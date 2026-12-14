@@ -7,15 +7,12 @@ import {
   type AuditOperationSummary,
   type AuditStatus,
   type AuditTravelPlan,
-} from "@/lib/audit";
-import { PLUGIN_ID, SETTINGS_CATEGORY_ID } from "@/lib/constants";
-import type { IMCPTool } from "@/types";
-import {
-  getAuditDefaultScope,
-  getAuditPageSize,
-} from "@/lib/pluginSettings";
-import auditPanelCss from "@/ui/auditPanel.css";
-import auditPanelTemplate from "@/ui/auditPanel.html";
+} from '@/lib/audit';
+import {PLUGIN_ID, SETTINGS_CATEGORY_ID} from '@/lib/constants';
+import type {IMCPTool} from '@/types';
+import {getAuditDefaultScope, getAuditPageSize} from '@/lib/pluginSettings';
+import auditPanelCss from '@/ui/auditPanel.css';
+import auditPanelTemplate from '@/ui/auditPanel.html';
 
 let panel: EventfulPanel | undefined;
 let showAction: Action | undefined;
@@ -27,11 +24,11 @@ let sidebarResizeObserver: ResizeObserver | undefined;
 let sidebarMutationObserver: MutationObserver | undefined;
 const AUDIT_PANEL_LAYOUT_EPSILON = 8;
 
-type ProjectScope = "current" | "all" | string;
+type ProjectScope = 'current' | 'all' | string;
 type EventfulPanel = Panel & {
   on(event: string, callback: () => void): Deletable;
 };
-const NO_PROJECT_SCOPE = "__blockbench_mcp_no_project__";
+const NO_PROJECT_SCOPE = '__blockbench_mcp_no_project__';
 
 interface AuditPanelProject {
   id: string;
@@ -50,8 +47,8 @@ interface AuditPanelVm {
   hasNext: boolean;
   projectScope: ProjectScope;
   projects: AuditPanelProject[];
-  filters: { search: string; toolName: string };
-  toolOptions: Array<{ name: string; label: string; title: string }>;
+  filters: {search: string; toolName: string};
+  toolOptions: Array<{name: string; label: string; title: string}>;
   rawDataLoading: Record<string, boolean>;
   loadRevision: number;
   searchTimer: ReturnType<typeof setTimeout> | null;
@@ -60,7 +57,7 @@ interface AuditPanelVm {
   timelineProjectId: string | null;
   timelineUndoIndex: number | null;
   timelineAnchorId: string | null;
-  timelineAnchorPhase: "before" | "after" | null;
+  timelineAnchorPhase: 'before' | 'after' | null;
   readonly viewingAllProjects: boolean;
   readonly currentProjectLabel: string;
   readonly timelineStates: Record<string, AuditTimelineState>;
@@ -80,49 +77,59 @@ interface AuditPanelVm {
   canRestore(item: AuditOperationSummary): boolean;
 }
 
-export type AuditTimelineState = "applied" | "current" | "undone";
+export type AuditTimelineState = 'applied' | 'current' | 'undone';
 
 export interface AuditTimelineAnchor {
   id: string;
-  phase: "before" | "after";
+  phase: 'before' | 'after';
 }
 
 export function buildAuditTimelineStates(
   items: AuditOperationSummary[],
   projectId: string | null,
   currentUndoIndex: number | null,
-  anchor: AuditTimelineAnchor | null = null
+  anchor: AuditTimelineAnchor | null = null,
 ): Record<string, AuditTimelineState> {
   const states: Record<string, AuditTimelineState> = {};
   let foundCurrent = false;
 
   const anchorIndex = anchor
-    ? items.findIndex((item) => item.id === anchor.id && item.projectId === projectId)
+    ? items.findIndex(
+        item => item.id === anchor.id && item.projectId === projectId,
+      )
     : -1;
   if (anchorIndex >= 0) {
-    const currentIndex = anchor?.phase === "after"
-      ? anchorIndex
-      : items.findIndex((item, index) => index > anchorIndex && item.projectId === projectId);
+    const currentIndex =
+      anchor?.phase === 'after'
+        ? anchorIndex
+        : items.findIndex(
+            (item, index) =>
+              index > anchorIndex && item.projectId === projectId,
+          );
 
     for (const [index, item] of items.entries()) {
       if (!projectId || item.projectId !== projectId) {
-        states[item.id] = "applied";
+        states[item.id] = 'applied';
       } else if (currentIndex >= 0 && index === currentIndex) {
-        states[item.id] = "current";
+        states[item.id] = 'current';
       } else if (currentIndex < 0 || index < currentIndex) {
         // Everything newer than the selected boundary is visually undone,
         // including read-only, failed, and otherwise non-reversible records.
-        states[item.id] = "undone";
+        states[item.id] = 'undone';
       } else {
-        states[item.id] = "applied";
+        states[item.id] = 'applied';
       }
     }
     return states;
   }
 
   for (const item of items) {
-    if (!projectId || currentUndoIndex === null || item.projectId !== projectId) {
-      states[item.id] = "applied";
+    if (
+      !projectId ||
+      currentUndoIndex === null ||
+      item.projectId !== projectId
+    ) {
+      states[item.id] = 'applied';
       continue;
     }
 
@@ -130,26 +137,26 @@ export function buildAuditTimelineStates(
     // operations on the same visual timeline as reversible edits: if they ran
     // beyond the current native Undo cursor, they are shown as undone too.
     if (item.after.index > currentUndoIndex) {
-      states[item.id] = "undone";
+      states[item.id] = 'undone';
       continue;
     }
 
     if (!foundCurrent) {
-      states[item.id] = "current";
+      states[item.id] = 'current';
       foundCurrent = true;
       continue;
     }
 
-    states[item.id] = "applied";
+    states[item.id] = 'applied';
   }
 
   return states;
 }
 
 function selectedProject(): ModelProject | null {
-  if (typeof Project !== "undefined" && Project) return Project;
-  if (typeof ModelProject === "undefined") return null;
-  return ModelProject.all.find((project) => project.selected) ?? null;
+  if (typeof Project !== 'undefined' && Project) return Project;
+  if (typeof ModelProject === 'undefined') return null;
+  return ModelProject.all.find(project => project.selected) ?? null;
 }
 
 function currentProjectId(): string | null {
@@ -157,16 +164,16 @@ function currentProjectId(): string | null {
 }
 
 function projectOptions(): AuditPanelProject[] {
-  const projects = typeof ModelProject === "undefined" ? [] : ModelProject.all;
-  return projects.map((project) => ({
+  const projects = typeof ModelProject === 'undefined' ? [] : ModelProject.all;
+  return projects.map(project => ({
     id: project.uuid,
-    name: project.name || tl("mcp.audit.untitled"),
+    name: project.name || tl('mcp.audit.untitled'),
   }));
 }
 
-function selectedScopeProjectId(scope: ProjectScope): string | "all" {
-  if (scope === "all") return "all";
-  if (scope === "current") return currentProjectId() ?? NO_PROJECT_SCOPE;
+function selectedScopeProjectId(scope: ProjectScope): string | 'all' {
+  if (scope === 'all') return 'all';
+  if (scope === 'current') return currentProjectId() ?? NO_PROJECT_SCOPE;
   return scope;
 }
 
@@ -178,12 +185,17 @@ function configuredProjectScope(): ProjectScope {
   return getAuditDefaultScope();
 }
 
-function timelineCursor(scope: ProjectScope): { projectId: string | null; undoIndex: number | null } {
+function timelineCursor(scope: ProjectScope): {
+  projectId: string | null;
+  undoIndex: number | null;
+} {
   const scopeId = selectedScopeProjectId(scope);
-  if (scopeId === "all" || scopeId === NO_PROJECT_SCOPE) {
-    return { projectId: null, undoIndex: null };
+  if (scopeId === 'all' || scopeId === NO_PROJECT_SCOPE) {
+    return {projectId: null, undoIndex: null};
   }
-  const project = ModelProject.all.find((candidate) => candidate.uuid === scopeId);
+  const project = ModelProject.all.find(
+    candidate => candidate.uuid === scopeId,
+  );
   return {
     projectId: project?.uuid ?? null,
     undoIndex: project?.undo?.index ?? null,
@@ -193,34 +205,49 @@ function timelineCursor(scope: ProjectScope): { projectId: string | null; undoIn
 export function hasRecoverableAuditPanelSlack(
   sidebarHeight: number,
   visiblePanelHeights: readonly number[],
-  fixedHeight: boolean
+  fixedHeight: boolean,
 ): boolean {
   if (!fixedHeight || sidebarHeight <= 0) return false;
   const occupiedHeight = visiblePanelHeights.reduce(
     (total, height) => total + Math.max(0, height),
-    0
+    0,
   );
   return sidebarHeight - occupiedHeight > AUDIT_PANEL_LAYOUT_EPSILON;
 }
 
 function releaseConstrainedAuditPanelHeight(): void {
-  if (!panel || !panel.isInSidebar() || panel.attached_to || panel.folded || !panel.fixed_height) return;
+  if (
+    !panel ||
+    !panel.isInSidebar() ||
+    panel.attached_to ||
+    panel.folded ||
+    !panel.fixed_height
+  )
+    return;
   const sidebar = panel.container.parentElement;
   if (!sidebar || !sidebar.clientHeight) return;
 
   const visiblePanelHeights = Array.from(sidebar.children)
-    .filter((child): child is HTMLElement =>
-      child instanceof HTMLElement &&
-      !child.classList.contains("hidden") &&
-      child.getBoundingClientRect().height > 0
+    .filter(
+      (child): child is HTMLElement =>
+        child instanceof HTMLElement &&
+        !child.classList.contains('hidden') &&
+        child.getBoundingClientRect().height > 0,
     )
-    .map((child) => child.getBoundingClientRect().height);
-  if (!hasRecoverableAuditPanelSlack(sidebar.clientHeight, visiblePanelHeights, true)) return;
+    .map(child => child.getBoundingClientRect().height);
+  if (
+    !hasRecoverableAuditPanelSlack(
+      sidebar.clientHeight,
+      visiblePanelHeights,
+      true,
+    )
+  )
+    return;
 
   // Blockbench pins a fixed-height bottom panel below any unused flex space.
   // Releasing the override lets this growable panel consume newly available
   // sidebar height without requiring an undock/redock cycle.
-  panel.customizePosition({ fixed_height: false });
+  panel.customizePosition({fixed_height: false});
   panel.update();
 }
 
@@ -245,20 +272,20 @@ function observeAuditPanelSidebar(): void {
   const sidebar = panel.container.parentElement;
   if (!sidebar) return;
 
-  if (typeof ResizeObserver !== "undefined") {
+  if (typeof ResizeObserver !== 'undefined') {
     sidebarResizeObserver = new ResizeObserver(scheduleAuditPanelLayout);
     sidebarResizeObserver.observe(sidebar);
   }
-  if (typeof MutationObserver !== "undefined") {
-    sidebarMutationObserver = new MutationObserver((records) => {
+  if (typeof MutationObserver !== 'undefined') {
+    sidebarMutationObserver = new MutationObserver(records => {
       const ownContainer = panel?.container;
-      if (records.some((record) => !ownContainer?.contains(record.target))) {
+      if (records.some(record => !ownContainer?.contains(record.target))) {
         scheduleAuditPanelLayout();
       }
     });
     sidebarMutationObserver.observe(sidebar, {
       attributes: true,
-      attributeFilter: ["class", "style"],
+      attributeFilter: ['class', 'style'],
       childList: true,
       subtree: true,
     });
@@ -273,17 +300,17 @@ function handleAuditPanelMoved(): void {
 function showPanel(): void {
   if (!selectedProject()) {
     Blockbench.showMessageBox({
-      title: tl("mcp.audit.open_project_title"),
-      message: tl("mcp.audit.open_project_message"),
-      icon: "info",
-      buttons: ["dialog.ok"],
+      title: tl('mcp.audit.open_project_title'),
+      message: tl('mcp.audit.open_project_message'),
+      icon: 'info',
+      buttons: ['dialog.ok'],
     });
     return;
   }
   if (!panel) return;
-  if (panel.slot === "hidden") {
+  if (panel.slot === 'hidden') {
     const previous = panel.previous_slot;
-    panel.moveTo(previous && previous !== "hidden" ? previous : "right_bar");
+    panel.moveTo(previous && previous !== 'hidden' ? previous : 'right_bar');
   }
   panel.fold(false);
   panel.selectTab();
@@ -291,18 +318,20 @@ function showPanel(): void {
 }
 
 function hidePanel(): void {
-  panel?.moveTo("hidden");
+  panel?.moveTo('hidden');
 }
 
-function confirmMessage(options: Parameters<typeof Blockbench.showMessageBox>[0]): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+function confirmMessage(
+  options: Parameters<typeof Blockbench.showMessageBox>[0],
+): Promise<boolean> {
+  return new Promise<boolean>(resolve => {
     Blockbench.showMessageBox(
       {
         confirm: 0,
         cancel: 1,
         ...options,
       },
-      (button) => resolve(button === 0)
+      button => resolve(button === 0),
     );
   });
 }
@@ -310,17 +339,20 @@ function confirmMessage(options: Parameters<typeof Blockbench.showMessageBox>[0]
 function unsafeTravelMessage(plan: AuditTravelPlan): string {
   const examples = plan.unsafeActions
     .slice(0, 4)
-    .map((action) => `• ${action}`)
-    .join("\n");
+    .map(action => `• ${action}`)
+    .join('\n');
   const omitted = Math.max(0, plan.unsafeActions.length - 4);
   return [
-    tl("mcp.audit.confirm_cross_manual", [plan.unsafeCount, plan.projectName ?? ""]),
+    tl('mcp.audit.confirm_cross_manual', [
+      plan.unsafeCount,
+      plan.projectName ?? '',
+    ]),
     examples,
-    omitted > 0 ? tl("mcp.audit.more_edits", [omitted]) : "",
-    tl("mcp.audit.confirm_cross_manual_tail"),
+    omitted > 0 ? tl('mcp.audit.more_edits', [omitted]) : '',
+    tl('mcp.audit.confirm_cross_manual_tail'),
   ]
     .filter(Boolean)
-    .join("\n\n");
+    .join('\n\n');
 }
 
 function parseStoredAuditValue(value: string): unknown {
@@ -334,7 +366,7 @@ function parseStoredAuditValue(value: string): unknown {
 
 export function buildAuditRawData(
   item: AuditOperationSummary,
-  details: AuditOperationDetails
+  details: AuditOperationDetails,
 ): Record<string, unknown> {
   return {
     operation: {
@@ -344,15 +376,18 @@ export function buildAuditRawData(
       source: item.source,
       status: item.status,
       startedAt: new Date(item.startedAt).toISOString(),
-      finishedAt: item.finishedAt === null ? null : new Date(item.finishedAt).toISOString(),
+      finishedAt:
+        item.finishedAt === null
+          ? null
+          : new Date(item.finishedAt).toISOString(),
       durationMs: item.durationMs,
       readOnly: item.readOnly,
     },
     model: item.projectId
       ? {
-        id: item.projectId,
-        name: item.projectName,
-      }
+          id: item.projectId,
+          name: item.projectName,
+        }
       : null,
     sanitized: {
       arguments: parseStoredAuditValue(details.argumentsText),
@@ -369,18 +404,21 @@ export function buildAuditRawData(
   };
 }
 
-function showRawDataDialog(item: AuditOperationSummary, details: AuditOperationDetails): void {
+function showRawDataDialog(
+  item: AuditOperationSummary,
+  details: AuditOperationDetails,
+): void {
   rawDataDialog?.delete();
   rawDataDialog = new Dialog({
-    id: "blockbench_mcp_audit_raw_data",
-    title: tl("mcp.audit.raw_data_title"),
-    icon: "data_object",
+    id: 'blockbench_mcp_audit_raw_data',
+    title: tl('mcp.audit.raw_data_title'),
+    icon: 'data_object',
     width: 720,
-    resizable: "xy",
+    resizable: 'xy',
     component: {
-      name: "blockbench_mcp_audit_raw_data",
+      name: 'blockbench_mcp_audit_raw_data',
       data: () => ({
-        note: tl("mcp.audit.raw_data_note"),
+        note: tl('mcp.audit.raw_data_note'),
         jsonText: JSON.stringify(buildAuditRawData(item, details), null, 2),
       }),
       template: `
@@ -391,7 +429,7 @@ function showRawDataDialog(item: AuditOperationSummary, details: AuditOperationD
       `,
     },
     singleButton: true,
-    buttons: [tl("mcp.dialog.close")],
+    buttons: [tl('mcp.dialog.close')],
   });
   rawDataDialog.show();
 }
@@ -400,15 +438,15 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
   if (panel) return panel;
   cssHandle = Blockbench.addCSS(auditPanelCss);
 
-  panel = new Panel("blockbench_mcp_audit_panel", {
-    id: "blockbench_mcp_audit_panel",
+  panel = new Panel('blockbench_mcp_audit_panel', {
+    id: 'blockbench_mcp_audit_panel',
     plugin: PLUGIN_ID,
-    icon: "manage_history",
-    name: tl("mcp.audit.panel_name"),
+    icon: 'manage_history',
+    name: tl('mcp.audit.panel_name'),
     optional: true,
-    default_side: "right",
+    default_side: 'right',
     default_position: {
-      slot: "right_bar",
+      slot: 'right_bar',
       height: 430,
       folded: false,
       sidebar_index: 10,
@@ -418,13 +456,13 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
     min_height: 180,
     expand_button: true,
     component: {
-      name: "blockbench_mcp_audit_panel",
+      name: 'blockbench_mcp_audit_panel',
       data: () => ({
         items: [] as AuditOperationSummary[],
         details: {} as Record<string, AuditOperationDetails | null>,
         expanded: {} as Record<string, boolean>,
         loading: true,
-        error: "",
+        error: '',
         page: 0,
         pageSize: configuredPageSize(),
         hasPrevious: false,
@@ -432,11 +470,11 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         projectScope: configuredProjectScope(),
         projects: projectOptions(),
         filters: {
-          search: "",
-          toolName: "all",
+          search: '',
+          toolName: 'all',
         },
         toolOptions: Object.values(tools)
-          .map((tool) => ({
+          .map(tool => ({
             name: tool.name,
             label: tool.name,
             title: tool.description || tool.name,
@@ -450,38 +488,44 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         timelineProjectId: null as string | null,
         timelineUndoIndex: null as number | null,
         timelineAnchorId: null as string | null,
-        timelineAnchorPhase: null as "before" | "after" | null,
+        timelineAnchorPhase: null as 'before' | 'after' | null,
       }),
       computed: {
         viewingAllProjects(this: AuditPanelVm): boolean {
-          return this.projectScope === "all";
+          return this.projectScope === 'all';
         },
         currentProjectLabel(this: AuditPanelVm): string {
           const project = selectedProject();
           return project?.name
-            ? tl("mcp.audit.current_model_named", [project.name])
-            : tl("mcp.audit.current_model");
+            ? tl('mcp.audit.current_model_named', [project.name])
+            : tl('mcp.audit.current_model');
         },
         timelineStates(this: AuditPanelVm): Record<string, AuditTimelineState> {
-          const anchor = this.timelineAnchorId && this.timelineAnchorPhase
-            ? { id: this.timelineAnchorId, phase: this.timelineAnchorPhase }
-            : null;
-          return buildAuditTimelineStates(this.items, this.timelineProjectId, this.timelineUndoIndex, anchor);
+          const anchor =
+            this.timelineAnchorId && this.timelineAnchorPhase
+              ? {id: this.timelineAnchorId, phase: this.timelineAnchorPhase}
+              : null;
+          return buildAuditTimelineStates(
+            this.items,
+            this.timelineProjectId,
+            this.timelineUndoIndex,
+            anchor,
+          );
         },
       },
       mounted(this: AuditPanelVm) {
         const vm = this;
         vm.unsubscribeAudit = auditManager.subscribe((change: AuditChange) => {
-          if (change.type === "storage") return;
-          if (change.type === "settings") {
+          if (change.type === 'storage') return;
+          if (change.type === 'settings') {
             vm.applyAuditSettings();
             return;
           }
-          if (change.type === "project") {
+          if (change.type === 'project') {
             vm.timelineAnchorId = null;
             vm.timelineAnchorPhase = null;
             vm.projects = projectOptions();
-            if (vm.projectScope === "current") {
+            if (vm.projectScope === 'current') {
               vm.page = 0;
               vm.scheduleRefresh(0);
             }
@@ -500,7 +544,10 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         if (this.refreshTimer) clearTimeout(this.refreshTimer);
       },
       methods: {
-        tl(key: string, variables?: string | number | (string | number)[]): string {
+        tl(
+          key: string,
+          variables?: string | number | (string | number)[],
+        ): string {
           return tl(key, variables);
         },
         hidePanel,
@@ -545,14 +592,14 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         async loadPage(this: AuditPanelVm): Promise<void> {
           const revision = ++this.loadRevision;
           this.loading = true;
-          this.error = "";
+          this.error = '';
           try {
             const result = await auditManager.queryPage({
               page: this.page,
               pageSize: Number(this.pageSize),
               search: this.filters.search,
-              source: "mcp",
-              status: "all",
+              source: 'mcp',
+              status: 'all',
               toolName: this.filters.toolName,
               projectId: selectedScopeProjectId(this.projectScope),
             });
@@ -572,17 +619,21 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
           const isOpen = !this.expanded[item.id];
           this.$set(this.expanded, item.id, isOpen);
         },
-        async showRawData(this: AuditPanelVm, item: AuditOperationSummary): Promise<void> {
+        async showRawData(
+          this: AuditPanelVm,
+          item: AuditOperationSummary,
+        ): Promise<void> {
           if (this.rawDataLoading[item.id]) return;
           this.$set(this.rawDataLoading, item.id, true);
           try {
-            let details = this.details[item.id] as AuditOperationDetails | undefined;
+            let details = this.details[item.id] as
+              AuditOperationDetails | undefined;
             if (!details) {
               details = (await auditManager.getDetails(item.id)) ?? {
                 id: item.id,
-                argumentsText: "",
-                resultText: "",
-                errorText: tl("mcp.audit.details_unavailable"),
+                argumentsText: '',
+                resultText: '',
+                errorText: tl('mcp.audit.details_unavailable'),
                 undoEntries: [],
               };
               this.$set(this.details, item.id, details);
@@ -590,10 +641,10 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
             showRawDataDialog(item, details);
           } catch (error) {
             Blockbench.showMessageBox({
-              title: tl("mcp.audit.raw_data_title"),
-              icon: "error",
+              title: tl('mcp.audit.raw_data_title'),
+              icon: 'error',
               message: error instanceof Error ? error.message : String(error),
-              buttons: [tl("mcp.audit.ok")],
+              buttons: [tl('mcp.audit.ok')],
             });
           } finally {
             this.$set(this.rawDataLoading, item.id, false);
@@ -603,7 +654,7 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
           return new Date(timestamp).toLocaleString();
         },
         formatDuration(duration: number | null): string {
-          if (duration === null) return tl("mcp.audit.running");
+          if (duration === null) return tl('mcp.audit.running');
           if (duration < 1000) return `${duration} ms`;
           return `${(duration / 1000).toFixed(duration < 10_000 ? 1 : 0)} s`;
         },
@@ -615,25 +666,31 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
           this.timelineProjectId = cursor.projectId;
           this.timelineUndoIndex = cursor.undoIndex;
         },
-        timelineState(this: AuditPanelVm, item: AuditOperationSummary): AuditTimelineState {
-          return this.timelineStates[item.id] ?? "applied";
+        timelineState(
+          this: AuditPanelVm,
+          item: AuditOperationSummary,
+        ): AuditTimelineState {
+          return this.timelineStates[item.id] ?? 'applied';
         },
         timelineLabel(this: AuditPanelVm, item: AuditOperationSummary): string {
           const state = this.timelineState(item);
-          if (state === "current") return tl("mcp.audit.timeline_current");
-          if (state === "undone") return tl("mcp.audit.timeline_undone");
+          if (state === 'current') return tl('mcp.audit.timeline_current');
+          if (state === 'undone') return tl('mcp.audit.timeline_undone');
           return this.statusLabel(item.status);
         },
         canRestore(this: AuditPanelVm, item: AuditOperationSummary): boolean {
           // The all-model view is intentionally search-only: every history
           // action must occur inside one explicitly selected model timeline.
-          if (this.projectScope === "all") return false;
-          return Boolean(item.reversible && item.projectId === selectedScopeProjectId(this.projectScope));
+          if (this.projectScope === 'all') return false;
+          return Boolean(
+            item.reversible &&
+            item.projectId === selectedScopeProjectId(this.projectScope),
+          );
         },
         async restore(
           this: AuditPanelVm,
           item: AuditOperationSummary,
-          phase: "before" | "after"
+          phase: 'before' | 'after',
         ): Promise<void> {
           if (!this.canRestore(item)) return;
           let restored = false;
@@ -641,43 +698,55 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
             const plan = await auditManager.applyTravel(item.id, phase, false);
             restored = true;
             if (plan.steps === 0) {
-              Blockbench.showQuickMessage(tl("mcp.audit.already_at_state"), 2200);
+              Blockbench.showQuickMessage(
+                tl('mcp.audit.already_at_state'),
+                2200,
+              );
             } else {
               Blockbench.showQuickMessage(
-                tl("mcp.audit.restored_steps", [plan.projectName ?? "", plan.steps]),
-                3200
+                tl('mcp.audit.restored_steps', [
+                  plan.projectName ?? '',
+                  plan.steps,
+                ]),
+                3200,
               );
             }
           } catch (error) {
             if (error instanceof AuditConfirmationRequiredError) {
               const confirmed = await confirmMessage({
-                title: tl("mcp.audit.confirm_title"),
-                icon: "warning",
+                title: tl('mcp.audit.confirm_title'),
+                icon: 'warning',
                 message: unsafeTravelMessage(error.plan),
-                buttons: [tl("mcp.audit.continue"), tl("mcp.dialog.cancel")],
+                buttons: [tl('mcp.audit.continue'), tl('mcp.dialog.cancel')],
               });
               if (!confirmed) return;
               try {
                 await auditManager.applyTravel(item.id, phase, true);
                 restored = true;
                 Blockbench.showQuickMessage(
-                  tl("mcp.audit.restored_steps", [error.plan.projectName ?? "", error.plan.steps]),
-                  3200
+                  tl('mcp.audit.restored_steps', [
+                    error.plan.projectName ?? '',
+                    error.plan.steps,
+                  ]),
+                  3200,
                 );
               } catch (confirmedError) {
                 Blockbench.showMessageBox({
-                  title: tl("mcp.audit.restore_failed"),
-                  icon: "error",
-                  message: confirmedError instanceof Error ? confirmedError.message : String(confirmedError),
-                  buttons: [tl("mcp.audit.ok")],
+                  title: tl('mcp.audit.restore_failed'),
+                  icon: 'error',
+                  message:
+                    confirmedError instanceof Error
+                      ? confirmedError.message
+                      : String(confirmedError),
+                  buttons: [tl('mcp.audit.ok')],
                 });
               }
             } else {
               Blockbench.showMessageBox({
-                title: tl("mcp.audit.restore_failed"),
-                icon: "error",
+                title: tl('mcp.audit.restore_failed'),
+                icon: 'error',
                 message: error instanceof Error ? error.message : String(error),
-                buttons: [tl("mcp.audit.ok")],
+                buttons: [tl('mcp.audit.ok')],
               });
             }
           } finally {
@@ -704,10 +773,10 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         },
         async clearHistory(this: AuditPanelVm): Promise<void> {
           const confirmed = await confirmMessage({
-            title: tl("mcp.audit.clear_title"),
-            icon: "delete_sweep",
-            message: tl("mcp.audit.clear_message"),
-            buttons: [tl("mcp.audit.clear"), tl("mcp.dialog.cancel")],
+            title: tl('mcp.audit.clear_title'),
+            icon: 'delete_sweep',
+            message: tl('mcp.audit.clear_message'),
+            buttons: [tl('mcp.audit.clear'), tl('mcp.dialog.cancel')],
           });
           if (!confirmed) return;
           await auditManager.clearHistory();
@@ -725,10 +794,10 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
   observeAuditPanelSidebar();
   scheduleAuditPanelLayout();
 
-  showAction = new Action("blockbench_mcp_show_audit_panel", {
-    name: tl("mcp.audit.show_panel"),
-    description: tl("mcp.audit.show_panel_description"),
-    icon: "manage_history",
+  showAction = new Action('blockbench_mcp_show_audit_panel', {
+    name: tl('mcp.audit.show_panel'),
+    description: tl('mcp.audit.show_panel_description'),
+    icon: 'manage_history',
     click: showPanel,
   });
   MenuBar.menus.tools.addAction(showAction);
@@ -751,4 +820,4 @@ export function auditPanelTeardown(): void {
   cssHandle = undefined;
 }
 
-export { showPanel as showAuditPanel };
+export {showPanel as showAuditPanel};

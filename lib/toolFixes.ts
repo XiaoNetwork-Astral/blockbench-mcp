@@ -7,7 +7,7 @@ export interface TextureRenderTarget {
 export function applyTextureRenderSettings(
   texture: TextureRenderTarget,
   renderMode: string,
-  renderSides: string
+  renderSides: string,
 ): void {
   texture.render_mode = renderMode;
   texture.render_sides = renderSides;
@@ -16,33 +16,38 @@ export function applyTextureRenderSettings(
 
 export interface KeyframeValueTarget {
   uniform: boolean;
-  set(axis: "x" | "y" | "z", value: number): unknown;
+  set(axis: 'x' | 'y' | 'z', value: number): unknown;
 }
 
 /** Apply keyframe values through Blockbench's supported per-axis API. */
 export function applyKeyframeValues(
   keyframe: KeyframeValueTarget,
-  values: number[] | number
+  values: number[] | number,
 ): void {
   const normalized = Array.isArray(values) ? values : [values, values, values];
-  if (normalized.length !== 3 || normalized.some((value) => !Number.isFinite(value))) {
-    throw new Error("Keyframe values must be one finite number or an [x, y, z] vector.");
+  if (
+    normalized.length !== 3 ||
+    normalized.some(value => !Number.isFinite(value))
+  ) {
+    throw new Error(
+      'Keyframe values must be one finite number or an [x, y, z] vector.',
+    );
   }
   if (keyframe.uniform && new Set(normalized).size > 1) {
     keyframe.uniform = false;
   }
-  keyframe.set("x", normalized[0]);
-  keyframe.set("y", normalized[1]);
-  keyframe.set("z", normalized[2]);
+  keyframe.set('x', normalized[0]);
+  keyframe.set('y', normalized[1]);
+  keyframe.set('z', normalized[2]);
 }
 
 export const CUBE_FACE_KEYS = [
-  "north",
-  "south",
-  "east",
-  "west",
-  "up",
-  "down",
+  'north',
+  'south',
+  'east',
+  'west',
+  'up',
+  'down',
 ] as const;
 
 export type CubeFaceKey = (typeof CUBE_FACE_KEYS)[number];
@@ -50,15 +55,15 @@ export type CubeFaceUV = [number, number, number, number];
 
 export interface CubeFaceMappingTarget {
   texture?: string | false;
-  extend(data: { texture?: string; uv?: CubeFaceUV }): void;
+  extend(data: {texture?: string; uv?: CubeFaceUV}): void;
 }
 
-export interface CubeTextureMappingTarget<TTexture extends { uuid: string }> {
+export interface CubeTextureMappingTarget<TTexture extends {uuid: string}> {
   faces: Record<string, CubeFaceMappingTarget>;
   setUVMode(boxUv: boolean): void;
   applyTexture(
     texture: TTexture,
-    faces: true | undefined | CubeFaceKey[]
+    faces: true | undefined | CubeFaceKey[],
   ): void;
   mapAutoUV(): void;
 }
@@ -67,7 +72,7 @@ export type CubeTextureFaceSelection =
   | true
   | false
   | CubeFaceKey[]
-  | Array<{ face: CubeFaceKey; uv: CubeFaceUV }>
+  | Array<{face: CubeFaceKey; uv: CubeFaceUV}>
   | undefined;
 
 /**
@@ -78,11 +83,11 @@ export type CubeTextureFaceSelection =
  * UUIDs are reasserted after automatic UV mapping because mapping must never
  * silently replace the caller's requested texture.
  */
-export function applyCubeTextureMapping<TTexture extends { uuid: string }>(
+export function applyCubeTextureMapping<TTexture extends {uuid: string}>(
   cube: CubeTextureMappingTarget<TTexture>,
   texture: TTexture | undefined,
   elementFaceUv: Partial<Record<CubeFaceKey, CubeFaceUV>> | undefined,
-  faces: CubeTextureFaceSelection
+  faces: CubeTextureFaceSelection,
 ): void {
   if (elementFaceUv) {
     cube.setUVMode(false);
@@ -90,25 +95,25 @@ export function applyCubeTextureMapping<TTexture extends { uuid: string }>(
     for (const [face, uv] of Object.entries(elementFaceUv)) {
       if (!uv) continue;
       cube.faces[face].extend({
-        ...(texture ? { texture: texture.uuid } : {}),
+        ...(texture ? {texture: texture.uuid} : {}),
         uv,
       });
     }
     return;
   }
 
-  const customFaces = Array.isArray(faces) &&
-    faces.every((face) => typeof face !== "string")
-    ? faces as Array<{ face: CubeFaceKey; uv: CubeFaceUV }>
-    : undefined;
+  const customFaces =
+    Array.isArray(faces) && faces.every(face => typeof face !== 'string')
+      ? (faces as Array<{face: CubeFaceKey; uv: CubeFaceUV}>)
+      : undefined;
 
   if (customFaces) {
     cube.setUVMode(false);
-    const faceKeys = customFaces.map(({ face }) => face);
+    const faceKeys = customFaces.map(({face}) => face);
     if (texture) cube.applyTexture(texture, faceKeys);
-    for (const { face, uv } of customFaces) {
+    for (const {face, uv} of customFaces) {
       cube.faces[face].extend({
-        ...(texture ? { texture: texture.uuid } : {}),
+        ...(texture ? {texture: texture.uuid} : {}),
         uv,
       });
     }
@@ -120,16 +125,17 @@ export function applyCubeTextureMapping<TTexture extends { uuid: string }>(
     return;
   }
 
-  const faceKeys = faces === true || faces === undefined
-    ? [...CUBE_FACE_KEYS]
-    : faces as CubeFaceKey[];
+  const faceKeys =
+    faces === true || faces === undefined
+      ? [...CUBE_FACE_KEYS]
+      : (faces as CubeFaceKey[]);
   const applyTo = faces === true || faces === undefined ? true : faceKeys;
   if (texture) cube.applyTexture(texture, applyTo);
   cube.mapAutoUV();
 
   if (texture) {
     for (const face of faceKeys) {
-      cube.faces[face].extend({ texture: texture.uuid });
+      cube.faces[face].extend({texture: texture.uuid});
     }
   }
 }
@@ -155,7 +161,7 @@ export function applyTextureCreationSettings(
     pbrChannel?: string;
     renderMode: string;
     renderSides: string;
-  }
+  },
 ): void {
   texture.name = settings.name;
   texture.width = settings.width;
@@ -163,8 +169,13 @@ export function applyTextureCreationSettings(
   texture.uv_width = settings.width;
   texture.uv_height = settings.height;
   if (settings.group !== undefined) texture.group = settings.group;
-  if (settings.pbrChannel !== undefined) texture.pbr_channel = settings.pbrChannel;
-  applyTextureRenderSettings(texture, settings.renderMode, settings.renderSides);
+  if (settings.pbrChannel !== undefined)
+    texture.pbr_channel = settings.pbrChannel;
+  applyTextureRenderSettings(
+    texture,
+    settings.renderMode,
+    settings.renderSides,
+  );
 }
 
 export interface ShapePoint {
@@ -174,14 +185,14 @@ export interface ShapePoint {
 
 export type DeterministicShapeGeometry =
   | {
-      kind: "rectangle";
+      kind: 'rectangle';
       x: number;
       y: number;
       width: number;
       height: number;
     }
   | {
-      kind: "ellipse";
+      kind: 'ellipse';
       centerX: number;
       centerY: number;
       radiusX: number;
@@ -190,13 +201,13 @@ export type DeterministicShapeGeometry =
 
 /** Match Blockbench's shape semantics without relying on pointer/UI state. */
 export function getDeterministicShapeGeometry(
-  shape: "rectangle" | "rectangle_h" | "ellipse" | "ellipse_h",
+  shape: 'rectangle' | 'rectangle_h' | 'ellipse' | 'ellipse_h',
   start: ShapePoint,
-  end: ShapePoint
+  end: ShapePoint,
 ): DeterministicShapeGeometry {
-  if (shape.startsWith("rectangle")) {
+  if (shape.startsWith('rectangle')) {
     return {
-      kind: "rectangle",
+      kind: 'rectangle',
       x: Math.min(start.x, end.x),
       y: Math.min(start.y, end.y),
       width: Math.abs(end.x - start.x) + 1,
@@ -205,7 +216,7 @@ export function getDeterministicShapeGeometry(
   }
 
   return {
-    kind: "ellipse",
+    kind: 'ellipse',
     centerX: start.x + 0.5,
     centerY: start.y + 0.5,
     radiusX: Math.abs(end.x - start.x) + 0.5,
@@ -219,7 +230,7 @@ type MutableFaceUv = MutableUvPoint | Record<string, MutableUvPoint>;
 export interface ProjectUvElementTarget {
   box_uv?: boolean;
   uv_offset?: MutableUvPoint;
-  faces?: Record<string, { uv?: MutableFaceUv }>;
+  faces?: Record<string, {uv?: MutableFaceUv}>;
 }
 
 /**
@@ -230,10 +241,15 @@ export interface ProjectUvElementTarget {
 export function scaleProjectElementUvs(
   elements: ProjectUvElementTarget[],
   scaleX: number,
-  scaleY: number
+  scaleY: number,
 ): void {
-  if (!(scaleX > 0) || !(scaleY > 0) || !Number.isFinite(scaleX) || !Number.isFinite(scaleY)) {
-    throw new Error("UV scale factors must be finite positive numbers.");
+  if (
+    !(scaleX > 0) ||
+    !(scaleY > 0) ||
+    !Number.isFinite(scaleX) ||
+    !Number.isFinite(scaleY)
+  ) {
+    throw new Error('UV scale factors must be finite positive numbers.');
   }
 
   for (const element of elements) {

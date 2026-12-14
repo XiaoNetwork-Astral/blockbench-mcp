@@ -1,9 +1,6 @@
-import { auditManager } from "@/lib/audit";
-import { SETTINGS_CATEGORY_ID } from "@/lib/constants";
-import {
-  LEGACY_PLUGIN_ID,
-  migrateRecordKeys,
-} from "@/lib/brandingMigration";
+import {auditManager} from '@/lib/audit';
+import {SETTINGS_CATEGORY_ID} from '@/lib/constants';
+import {LEGACY_PLUGIN_ID, migrateRecordKeys} from '@/lib/brandingMigration';
 import {
   DEFAULT_AUDIT_RETENTION,
   DEFAULT_MCP_BIND_HOST,
@@ -26,30 +23,30 @@ import {
   getInitialMcpAuthToken,
   getMcpAuthEnabled,
   normalizeMcpBindHost,
-} from "@/lib/pluginSettings";
-import { isLoopbackMcpHost } from "@/lib/security";
+} from '@/lib/pluginSettings';
+import {isLoopbackMcpHost} from '@/lib/security';
 import {
   choosePluginWorkspace,
   getInitialPluginWorkspaceRoot,
   syncPluginWorkspaceRootFromSetting,
-} from "@/lib/pluginWorkspace";
-import settingsCSS from "@/ui/settings.css";
+} from '@/lib/pluginWorkspace';
+import settingsCSS from '@/ui/settings.css';
 
 const CATEGORY_ID = SETTINGS_CATEGORY_ID;
-const TOKEN_ACTION_CLASS = "blockbench-mcp-token-regenerate";
-const WORKSPACE_ACTION_CLASS = "blockbench-mcp-workspace-browse";
-const AUTH_WARNING_CLASS = "blockbench-mcp-auth-inline-warning";
-const SETTING_ROW_CLASS = "blockbench-mcp-setting-row";
-const STACKED_SETTING_ROW_CLASS = "blockbench-mcp-stacked-setting";
-const NUMBER_SETTING_ROW_CLASS = "blockbench-mcp-number-setting";
-const DISABLED_SETTING_ROW_CLASS = "blockbench-mcp-setting-disabled";
-const PLUGIN_SETTING_PREFIX = "blockbench_mcp_";
+const TOKEN_ACTION_CLASS = 'blockbench-mcp-token-regenerate';
+const WORKSPACE_ACTION_CLASS = 'blockbench-mcp-workspace-browse';
+const AUTH_WARNING_CLASS = 'blockbench-mcp-auth-inline-warning';
+const SETTING_ROW_CLASS = 'blockbench-mcp-setting-row';
+const STACKED_SETTING_ROW_CLASS = 'blockbench-mcp-stacked-setting';
+const NUMBER_SETTING_ROW_CLASS = 'blockbench-mcp-number-setting';
+const DISABLED_SETTING_ROW_CLASS = 'blockbench-mcp-setting-disabled';
+const PLUGIN_SETTING_PREFIX = 'blockbench_mcp_';
 const settings: Setting[] = [];
 let settingsStyle: Deletable | undefined;
 let settingsObserver: MutationObserver | undefined;
 let settingsReadyTimer: ReturnType<typeof setInterval> | undefined;
 let hookedSidebar: SettingsSidebar | undefined;
-let originalPageSwitch: SettingsSidebar["onPageSwitch"] | undefined;
+let originalPageSwitch: SettingsSidebar['onPageSwitch'] | undefined;
 let authToggleInput: HTMLInputElement | undefined;
 let authToggleListener: ((event: Event) => void) | undefined;
 
@@ -80,7 +77,7 @@ type VueReactivity = {
 };
 
 function getVueReactivity(): VueReactivity | undefined {
-  return (globalThis as typeof globalThis & { Vue?: VueReactivity }).Vue;
+  return (globalThis as typeof globalThis & {Vue?: VueReactivity}).Vue;
 }
 
 function getSettingsDialog(): SettingsDialogState | undefined {
@@ -97,7 +94,7 @@ function getSettingsSidebar(): SettingsSidebar | undefined {
 
 function reactiveSet(target: object, key: string, value: unknown): void {
   const vue = getVueReactivity();
-  if (vue && typeof vue.set === "function") {
+  if (vue && typeof vue.set === 'function') {
     vue.set(target, key, value);
   } else {
     (target as Record<string, unknown>)[key] = value;
@@ -106,7 +103,7 @@ function reactiveSet(target: object, key: string, value: unknown): void {
 
 function reactiveDelete(target: object, key: string): void {
   const vue = getVueReactivity();
-  if (vue && typeof vue.delete === "function") {
+  if (vue && typeof vue.delete === 'function') {
     vue.delete(target, key);
   } else {
     delete (target as Record<string, unknown>)[key];
@@ -138,7 +135,7 @@ function syncSettingsSidebar(): void {
  * settings Vue instance has been created.
  */
 function ensureSettingsCategory(): void {
-  const name = tl("mcp.settings.category_name");
+  const name = tl('mcp.settings.category_name');
   const sidebar = getSettingsSidebar();
   const existing = Settings.structure[CATEGORY_ID];
   const legacy = Settings.structure[LEGACY_PLUGIN_ID];
@@ -174,8 +171,8 @@ function refreshSettingsCategory(): void {
   // Vue.set covers both orders.
   reactiveSet(
     category,
-    "items",
-    Object.fromEntries(settings.map((setting) => [setting.id, setting]))
+    'items',
+    Object.fromEntries(settings.map(setting => [setting.id, setting])),
   );
   syncSettingsSidebar();
 }
@@ -190,14 +187,15 @@ function invalidateVisibleSettingsList(): void {
   if (!content || content.open_category !== CATEGORY_ID) return;
 
   const current = content.open_category;
-  const alternate = Object.keys(Settings.structure).find((id) => id !== current) ?? "general";
+  const alternate =
+    Object.keys(Settings.structure).find(id => id !== current) ?? 'general';
   content.open_category = alternate;
   content.open_category = current;
   content.$forceUpdate?.();
 
   const finish = () => ensureInlineSettingActions();
   const vue = getVueReactivity();
-  if (vue && typeof vue.nextTick === "function") void vue.nextTick(finish);
+  if (vue && typeof vue.nextTick === 'function') void vue.nextTick(finish);
   else finish();
 }
 
@@ -207,7 +205,9 @@ function hookSettingsSidebar(sidebar: SettingsSidebar): void {
 
   hookedSidebar = sidebar;
   originalPageSwitch = sidebar.onPageSwitch;
-  sidebar.onPageSwitch = function onBlockbenchSettingsPageSwitch(page: string): unknown {
+  sidebar.onPageSwitch = function onBlockbenchSettingsPageSwitch(
+    page: string,
+  ): unknown {
     const result = originalPageSwitch?.call(this, page);
     if (page === CATEGORY_ID && result !== false) {
       refreshSettingsCategory();
@@ -251,8 +251,8 @@ function repairSettingsUiFromDom(): void {
     reconcileSettingsDialog();
   } else if (
     dialog?.content_vue?.open_category === CATEGORY_ID &&
-    typeof document !== "undefined" &&
-    !document.querySelector("dialog#settings #settingslist li")
+    typeof document !== 'undefined' &&
+    !document.querySelector('dialog#settings #settingslist li')
   ) {
     refreshSettingsCategory();
     invalidateVisibleSettingsList();
@@ -270,7 +270,10 @@ function removeSettingsCategory(): void {
   }
 }
 
-function addSetting(id: string, options: ConstructorParameters<typeof Setting>[1]): Setting {
+function addSetting(
+  id: string,
+  options: ConstructorParameters<typeof Setting>[1],
+): Setting {
   const setting = new Setting(id, {
     ...options,
     category: CATEGORY_ID,
@@ -296,23 +299,26 @@ function refreshPersistedPluginSettings(): void {
   };
   if (!settingsApi.stored) settingsApi.stored = {};
   migrateRecordKeys(settingsApi.stored);
-  if (typeof localStorage === "undefined") return;
+  if (typeof localStorage === 'undefined') return;
 
   try {
-    const persisted = JSON.parse(localStorage.getItem("settings") ?? "{}") as unknown;
-    if (!persisted || typeof persisted !== "object" || Array.isArray(persisted)) return;
+    const persisted = JSON.parse(
+      localStorage.getItem('settings') ?? '{}',
+    ) as unknown;
+    if (!persisted || typeof persisted !== 'object' || Array.isArray(persisted))
+      return;
     const persistedRecords = persisted as Record<string, unknown>;
     const migrated = migrateRecordKeys(persistedRecords);
-    if (migrated && typeof localStorage.setItem === "function") {
-      localStorage.setItem("settings", JSON.stringify(persistedRecords));
+    if (migrated && typeof localStorage.setItem === 'function') {
+      localStorage.setItem('settings', JSON.stringify(persistedRecords));
     }
 
     for (const [id, record] of Object.entries(persistedRecords)) {
       if (
         id.startsWith(PLUGIN_SETTING_PREFIX) &&
         record &&
-        typeof record === "object" &&
-        "value" in record
+        typeof record === 'object' &&
+        'value' in record
       ) {
         settingsApi.stored[id] = record;
       }
@@ -335,17 +341,19 @@ function preservePluginSettingsForReload(): void {
   if (!settingsApi.stored) settingsApi.stored = {};
 
   for (const setting of settings) {
-    const masterValue = (
-      setting as Setting & { master_value?: string | number | boolean }
-    ).master_value ?? setting.value;
-    settingsApi.stored[setting.id] = { value: masterValue };
+    const masterValue =
+      (setting as Setting & {master_value?: string | number | boolean})
+        .master_value ?? setting.value;
+    settingsApi.stored[setting.id] = {value: masterValue};
   }
 }
 
 function regenerateMcpAuthToken(): void {
-  settings.find((setting) => setting.id === MCP_AUTH_TOKEN_SETTING)?.set(createMcpAuthToken());
+  settings
+    .find(setting => setting.id === MCP_AUTH_TOKEN_SETTING)
+    ?.set(createMcpAuthToken());
   getSettingsDialog()?.content_vue?.$forceUpdate?.();
-  Blockbench.showQuickMessage(tl("mcp.settings.token_regenerated"), 3000);
+  Blockbench.showQuickMessage(tl('mcp.settings.token_regenerated'), 3000);
 }
 
 /**
@@ -355,11 +363,11 @@ function regenerateMcpAuthToken(): void {
  * without depending on translated labels or the position of a setting.
  */
 function getVisibleSettingRow(id: string): HTMLLIElement | undefined {
-  if (typeof document === "undefined") return undefined;
+  if (typeof document === 'undefined') return undefined;
   const label = document.querySelector<HTMLLabelElement>(
-    `dialog#settings #settingslist label[for="setting_${id}"]`
+    `dialog#settings #settingslist label[for="setting_${id}"]`,
   );
-  return label?.closest<HTMLLIElement>("li") ?? undefined;
+  return label?.closest<HTMLLIElement>('li') ?? undefined;
 }
 
 function decorateVisibleSettingRows(): void {
@@ -367,14 +375,16 @@ function decorateVisibleSettingRows(): void {
     const row = getVisibleSettingRow(setting.id);
     if (!row) continue;
 
-    if (!row.classList.contains(SETTING_ROW_CLASS)) row.classList.add(SETTING_ROW_CLASS);
+    if (!row.classList.contains(SETTING_ROW_CLASS))
+      row.classList.add(SETTING_ROW_CLASS);
 
-    const isNumber = setting.type === "number";
+    const isNumber = setting.type === 'number';
     if (row.classList.contains(NUMBER_SETTING_ROW_CLASS) !== isNumber) {
       row.classList.toggle(NUMBER_SETTING_ROW_CLASS, isNumber);
     }
 
-    const isStacked = setting.type === "text" || setting.type === "password" || isNumber;
+    const isStacked =
+      setting.type === 'text' || setting.type === 'password' || isNumber;
     if (row.classList.contains(STACKED_SETTING_ROW_CLASS) !== isStacked) {
       row.classList.toggle(STACKED_SETTING_ROW_CLASS, isStacked);
     }
@@ -382,8 +392,8 @@ function decorateVisibleSettingRows(): void {
       row.dataset.blockbenchMcpSetting = setting.id;
     }
 
-    if (setting.type === "text" || setting.type === "password") {
-      const input = row.querySelector<HTMLInputElement>("input.dark_bordered");
+    if (setting.type === 'text' || setting.type === 'password') {
+      const input = row.querySelector<HTMLInputElement>('input.dark_bordered');
       if (input && input.id !== `setting_${setting.id}`) {
         input.id = `setting_${setting.id}`;
       }
@@ -393,7 +403,7 @@ function decorateVisibleSettingRows(): void {
 
 function detachAuthToggleListener(): void {
   if (authToggleInput && authToggleListener) {
-    authToggleInput.removeEventListener("change", authToggleListener);
+    authToggleInput.removeEventListener('change', authToggleListener);
   }
   authToggleInput = undefined;
   authToggleListener = undefined;
@@ -411,23 +421,27 @@ function updateAuthDependentControls(enabled: boolean): void {
   if (tokenRow.classList.contains(DISABLED_SETTING_ROW_CLASS) !== disabled) {
     tokenRow.classList.toggle(DISABLED_SETTING_ROW_CLASS, disabled);
   }
-  if (disabled) tokenRow.setAttribute("aria-disabled", "true");
-  else tokenRow.removeAttribute("aria-disabled");
+  if (disabled) tokenRow.setAttribute('aria-disabled', 'true');
+  else tokenRow.removeAttribute('aria-disabled');
 
-  const input = tokenRow.querySelector<HTMLInputElement>("input.dark_bordered");
+  const input = tokenRow.querySelector<HTMLInputElement>('input.dark_bordered');
   if (input) input.disabled = disabled;
 
-  const regenerate = tokenRow.querySelector<HTMLElement>(`.${TOKEN_ACTION_CLASS}`);
+  const regenerate = tokenRow.querySelector<HTMLElement>(
+    `.${TOKEN_ACTION_CLASS}`,
+  );
   if (regenerate) {
-    if (disabled) regenerate.setAttribute("aria-disabled", "true");
-    else regenerate.removeAttribute("aria-disabled");
-    regenerate.setAttribute("tabindex", disabled ? "-1" : "0");
+    if (disabled) regenerate.setAttribute('aria-disabled', 'true');
+    else regenerate.removeAttribute('aria-disabled');
+    regenerate.setAttribute('tabindex', disabled ? '-1' : '0');
   }
 
-  const visibility = tokenRow.querySelector<HTMLElement>(":scope > .password_toggle");
+  const visibility = tokenRow.querySelector<HTMLElement>(
+    ':scope > .password_toggle',
+  );
   if (visibility) {
-    if (disabled) visibility.setAttribute("aria-disabled", "true");
-    else visibility.removeAttribute("aria-disabled");
+    if (disabled) visibility.setAttribute('aria-disabled', 'true');
+    else visibility.removeAttribute('aria-disabled');
   }
 }
 
@@ -435,23 +449,25 @@ function ensureInlineAuthState(): void {
   const row = getVisibleSettingRow(MCP_AUTH_ENABLED_SETTING);
   if (!row) return;
 
-  const label = row.querySelector<HTMLElement>(":scope > .setting_label");
+  const label = row.querySelector<HTMLElement>(':scope > .setting_label');
   if (label && !label.querySelector(`.${AUTH_WARNING_CLASS}`)) {
-    const warning = document.createElement("div");
+    const warning = document.createElement('div');
     warning.className = AUTH_WARNING_CLASS;
-    warning.setAttribute("role", "status");
-    warning.textContent = tl("mcp.settings.auth_disabled_inline_warning");
+    warning.setAttribute('role', 'status');
+    warning.textContent = tl('mcp.settings.auth_disabled_inline_warning');
     label.appendChild(warning);
   }
 
-  const toggle = row.querySelector<HTMLInputElement>("input.toggle_switch");
+  const toggle = row.querySelector<HTMLInputElement>('input.toggle_switch');
   if (toggle && toggle !== authToggleInput) {
     detachAuthToggleListener();
     authToggleInput = toggle;
     authToggleListener = (event: Event) => {
-      updateAuthDependentControls((event.currentTarget as HTMLInputElement).checked);
+      updateAuthDependentControls(
+        (event.currentTarget as HTMLInputElement).checked,
+      );
     };
-    toggle.addEventListener("change", authToggleListener);
+    toggle.addEventListener('change', authToggleListener);
   }
 
   updateAuthDependentControls(toggle?.checked ?? getMcpAuthEnabled());
@@ -459,19 +475,19 @@ function ensureInlineAuthState(): void {
 
 function ensureInlineTokenAction(): void {
   const row = getVisibleSettingRow(MCP_AUTH_TOKEN_SETTING);
-  const input = row?.querySelector<HTMLInputElement>("input.dark_bordered");
+  const input = row?.querySelector<HTMLInputElement>('input.dark_bordered');
   if (!input || !row || row.querySelector(`.${TOKEN_ACTION_CLASS}`)) return;
 
-  const action = document.createElement("div");
+  const action = document.createElement('div');
   action.className = `tool ${TOKEN_ACTION_CLASS}`;
-  action.setAttribute("role", "button");
-  action.setAttribute("tabindex", "0");
-  action.setAttribute("aria-label", tl("mcp.settings.regenerate_token_name"));
-  action.title = tl("mcp.settings.regenerate_token_desc");
+  action.setAttribute('role', 'button');
+  action.setAttribute('tabindex', '0');
+  action.setAttribute('aria-label', tl('mcp.settings.regenerate_token_name'));
+  action.title = tl('mcp.settings.regenerate_token_desc');
 
-  const icon = document.createElement("i");
-  icon.className = "material-icons";
-  icon.textContent = "refresh";
+  const icon = document.createElement('i');
+  icon.className = 'material-icons';
+  icon.textContent = 'refresh';
   action.appendChild(icon);
 
   const activate = (event: Event) => {
@@ -480,32 +496,36 @@ function ensureInlineTokenAction(): void {
     if (row.classList.contains(DISABLED_SETTING_ROW_CLASS)) return;
     regenerateMcpAuthToken();
   };
-  action.addEventListener("click", activate);
-  action.addEventListener("keydown", (event) => {
+  action.addEventListener('click', activate);
+  action.addEventListener('keydown', event => {
     const keyboardEvent = event as KeyboardEvent;
-    if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") activate(event);
+    if (keyboardEvent.key === 'Enter' || keyboardEvent.key === ' ')
+      activate(event);
   });
 
-  const visibilityAction = row.querySelector(":scope > .password_toggle");
+  const visibilityAction = row.querySelector(':scope > .password_toggle');
   if (visibilityAction) row.insertBefore(action, visibilityAction);
   else row.appendChild(action);
 }
 
 function ensureInlineWorkspaceAction(): void {
   const row = getVisibleSettingRow(PLUGIN_WORKSPACE_SETTING);
-  const input = row?.querySelector<HTMLInputElement>("input.dark_bordered");
+  const input = row?.querySelector<HTMLInputElement>('input.dark_bordered');
   if (!input || !row || row.querySelector(`.${WORKSPACE_ACTION_CLASS}`)) return;
 
-  const action = document.createElement("div");
+  const action = document.createElement('div');
   action.className = `tool ${WORKSPACE_ACTION_CLASS}`;
-  action.setAttribute("role", "button");
-  action.setAttribute("tabindex", "0");
-  action.setAttribute("aria-label", tl("mcp.settings.plugin_workspace_browse_name"));
-  action.title = tl("mcp.settings.plugin_workspace_browse_desc");
+  action.setAttribute('role', 'button');
+  action.setAttribute('tabindex', '0');
+  action.setAttribute(
+    'aria-label',
+    tl('mcp.settings.plugin_workspace_browse_name'),
+  );
+  action.title = tl('mcp.settings.plugin_workspace_browse_desc');
 
-  const icon = document.createElement("i");
-  icon.className = "material-icons";
-  icon.textContent = "folder_open";
+  const icon = document.createElement('i');
+  icon.className = 'material-icons';
+  icon.textContent = 'folder_open';
   action.appendChild(icon);
 
   const activate = (event: Event) => {
@@ -513,20 +533,23 @@ function ensureInlineWorkspaceAction(): void {
     event.stopPropagation();
     choosePluginWorkspace();
   };
-  action.addEventListener("click", activate);
-  action.addEventListener("keydown", (event) => {
+  action.addEventListener('click', activate);
+  action.addEventListener('keydown', event => {
     const keyboardEvent = event as KeyboardEvent;
-    if (keyboardEvent.key === "Enter" || keyboardEvent.key === " ") activate(event);
+    if (keyboardEvent.key === 'Enter' || keyboardEvent.key === ' ')
+      activate(event);
   });
 
   row.appendChild(action);
 }
 
 function removeInlineSettingExtras(): void {
-  if (typeof document === "undefined") return;
+  if (typeof document === 'undefined') return;
   document
-    .querySelectorAll(`.${TOKEN_ACTION_CLASS}, .${WORKSPACE_ACTION_CLASS}, .${AUTH_WARNING_CLASS}`)
-    .forEach((element) => element.remove());
+    .querySelectorAll(
+      `.${TOKEN_ACTION_CLASS}, .${WORKSPACE_ACTION_CLASS}, .${AUTH_WARNING_CLASS}`,
+    )
+    .forEach(element => element.remove());
 }
 
 function ensureInlineSettingActions(): void {
@@ -538,15 +561,19 @@ function ensureInlineSettingActions(): void {
 
 function settingsUiSetup(): void {
   scheduleSettingsDialogReconciliation();
-  if (typeof document === "undefined") return;
+  if (typeof document === 'undefined') return;
 
-  if (!settingsStyle && typeof Blockbench !== "undefined" && Blockbench.addCSS) {
+  if (
+    !settingsStyle &&
+    typeof Blockbench !== 'undefined' &&
+    Blockbench.addCSS
+  ) {
     settingsStyle = Blockbench.addCSS(settingsCSS);
   }
   reconcileSettingsDialog();
   ensureInlineSettingActions();
 
-  if (!settingsObserver && typeof MutationObserver !== "undefined") {
+  if (!settingsObserver && typeof MutationObserver !== 'undefined') {
     settingsObserver = new MutationObserver(repairSettingsUiFromDom);
     // The decorator above adds classes to setting rows. Observing attributes
     // here would let the observer react to its own class changes forever and
@@ -570,23 +597,30 @@ function settingsUiTeardown(): void {
   detachAuthToggleListener();
   settingsStyle?.delete();
   settingsStyle = undefined;
-  if (typeof document !== "undefined") {
+  if (typeof document !== 'undefined') {
     removeInlineSettingExtras();
-    document.querySelectorAll<HTMLElement>(`.${SETTING_ROW_CLASS}`).forEach((row) => {
-      const settingId = row.dataset.blockbenchMcpSetting;
-      const input = row.querySelector<HTMLInputElement>("input.dark_bordered");
-      if (settingId && input?.id === `setting_${settingId}`) input.removeAttribute("id");
-      if (input) input.disabled = false;
-      row.removeAttribute("aria-disabled");
-      row.querySelector<HTMLElement>(":scope > .password_toggle")?.removeAttribute("aria-disabled");
-      row.classList.remove(
-        SETTING_ROW_CLASS,
-        STACKED_SETTING_ROW_CLASS,
-        NUMBER_SETTING_ROW_CLASS,
-        DISABLED_SETTING_ROW_CLASS
-      );
-      delete row.dataset.blockbenchMcpSetting;
-    });
+    document
+      .querySelectorAll<HTMLElement>(`.${SETTING_ROW_CLASS}`)
+      .forEach(row => {
+        const settingId = row.dataset.blockbenchMcpSetting;
+        const input = row.querySelector<HTMLInputElement>(
+          'input.dark_bordered',
+        );
+        if (settingId && input?.id === `setting_${settingId}`)
+          input.removeAttribute('id');
+        if (input) input.disabled = false;
+        row.removeAttribute('aria-disabled');
+        row
+          .querySelector<HTMLElement>(':scope > .password_toggle')
+          ?.removeAttribute('aria-disabled');
+        row.classList.remove(
+          SETTING_ROW_CLASS,
+          STACKED_SETTING_ROW_CLASS,
+          NUMBER_SETTING_ROW_CLASS,
+          DISABLED_SETTING_ROW_CLASS,
+        );
+        delete row.dataset.blockbenchMcpSetting;
+      });
   }
 }
 
@@ -595,28 +629,28 @@ function warnForNonLoopbackHost(value: unknown): void {
   if (isLoopbackMcpHost(host)) return;
   const hasToken = getMcpAuthEnabled();
   Blockbench.showMessageBox({
-    title: tl("mcp.settings.bind_host_warning_title"),
+    title: tl('mcp.settings.bind_host_warning_title'),
     message: tl(
       hasToken
-        ? "mcp.settings.bind_host_warning_message"
-        : "mcp.settings.bind_host_without_auth_warning_message",
-      [host]
+        ? 'mcp.settings.bind_host_warning_message'
+        : 'mcp.settings.bind_host_without_auth_warning_message',
+      [host],
     ),
-    icon: "warning",
-    buttons: ["dialog.ok"],
+    icon: 'warning',
+    buttons: ['dialog.ok'],
   });
 }
 
 function handleAuthEnabledChange(value: unknown): void {
   const enabled = value !== false;
   updateAuthDependentControls(enabled);
-  if (enabled && !String(Settings.get(MCP_AUTH_TOKEN_SETTING) ?? "").trim()) {
+  if (enabled && !String(Settings.get(MCP_AUTH_TOKEN_SETTING) ?? '').trim()) {
     regenerateMcpAuthToken();
   }
 }
 
 function keepEnabledAuthTokenNonEmpty(value: unknown): void {
-  if (!getMcpAuthEnabled() || String(value ?? "").trim()) return;
+  if (!getMcpAuthEnabled() || String(value ?? '').trim()) return;
   regenerateMcpAuthToken();
 }
 
@@ -626,88 +660,88 @@ export function settingsSetup(): void {
   ensureSettingsCategory();
 
   addSetting(PLUGIN_WORKSPACE_SETTING, {
-    name: tl("mcp.settings.plugin_workspace_name"),
-    description: tl("mcp.settings.plugin_workspace_desc"),
-    type: "text",
+    name: tl('mcp.settings.plugin_workspace_name'),
+    description: tl('mcp.settings.plugin_workspace_desc'),
+    type: 'text',
     value: getInitialPluginWorkspaceRoot(),
-    icon: "folder_special",
+    icon: 'folder_special',
     onChange: syncPluginWorkspaceRootFromSetting,
   });
   addSetting(MCP_BIND_HOST_SETTING, {
-    name: tl("mcp.settings.bind_host_name"),
-    description: tl("mcp.settings.bind_host_desc"),
-    type: "text",
+    name: tl('mcp.settings.bind_host_name'),
+    description: tl('mcp.settings.bind_host_desc'),
+    type: 'text',
     value: DEFAULT_MCP_BIND_HOST,
-    icon: "lan",
+    icon: 'lan',
     onChange: warnForNonLoopbackHost,
   });
   addSetting(MCP_PORT_SETTING, {
-    name: tl("mcp.settings.port_name"),
-    description: tl("mcp.settings.port_desc"),
-    type: "number",
+    name: tl('mcp.settings.port_name'),
+    description: tl('mcp.settings.port_desc'),
+    type: 'number',
     value: DEFAULT_MCP_PORT,
     min: MIN_MCP_PORT,
     max: MAX_MCP_PORT,
     step: 1,
-    icon: "numbers",
+    icon: 'numbers',
   });
   addSetting(MCP_ENDPOINT_SETTING, {
-    name: tl("mcp.settings.endpoint_name"),
-    description: tl("mcp.settings.endpoint_desc"),
-    type: "text",
+    name: tl('mcp.settings.endpoint_name'),
+    description: tl('mcp.settings.endpoint_desc'),
+    type: 'text',
     value: DEFAULT_MCP_ENDPOINT,
-    icon: "webhook",
+    icon: 'webhook',
   });
   addSetting(MCP_AUTH_ENABLED_SETTING, {
-    name: tl("mcp.settings.auth_enabled_name"),
-    description: tl("mcp.settings.auth_enabled_desc"),
-    type: "toggle",
+    name: tl('mcp.settings.auth_enabled_name'),
+    description: tl('mcp.settings.auth_enabled_desc'),
+    type: 'toggle',
     value: true,
-    icon: "verified_user",
+    icon: 'verified_user',
     onChange: handleAuthEnabledChange,
   });
   addSetting(MCP_AUTH_TOKEN_SETTING, {
-    name: tl("mcp.settings.auth_token_name"),
-    description: tl("mcp.settings.auth_token_desc"),
-    type: "password",
+    name: tl('mcp.settings.auth_token_name'),
+    description: tl('mcp.settings.auth_token_desc'),
+    type: 'password',
     value: getInitialMcpAuthToken(),
-    icon: "key",
+    icon: 'key',
     onChange: keepEnabledAuthTokenNonEmpty,
   });
   addSetting(MCP_AUDIT_RETENTION_SETTING, {
-    name: tl("mcp.settings.audit_retention_name"),
-    description: tl("mcp.settings.audit_retention_desc", [MAX_AUDIT_RETENTION]),
-    type: "number",
+    name: tl('mcp.settings.audit_retention_name'),
+    description: tl('mcp.settings.audit_retention_desc', [MAX_AUDIT_RETENTION]),
+    type: 'number',
     value: DEFAULT_AUDIT_RETENTION,
     min: MIN_AUDIT_RETENTION,
     max: MAX_AUDIT_RETENTION,
     step: 100,
-    icon: "inventory_2",
+    icon: 'inventory_2',
     onChange: () => auditManager.settingsChanged(),
   });
   addSetting(MCP_AUDIT_PAGE_SIZE_SETTING, {
-    name: tl("mcp.settings.audit_page_size_name"),
-    description: tl("mcp.settings.audit_page_size_desc"),
-    type: "select",
-    value: "25",
+    name: tl('mcp.settings.audit_page_size_name'),
+    description: tl('mcp.settings.audit_page_size_desc'),
+    type: 'select',
+    value: '25',
     options: {
-      "25": tl("mcp.settings.audit_page_size_option", [25]),
-      "50": tl("mcp.settings.audit_page_size_option", [50]),
-      "100": tl("mcp.settings.audit_page_size_option", [100]),
+      '25': tl('mcp.settings.audit_page_size_option', [25]),
+      '50': tl('mcp.settings.audit_page_size_option', [50]),
+      '100': tl('mcp.settings.audit_page_size_option', [100]),
     },
-    icon: "view_list",
+    icon: 'view_list',
     onChange: () => auditManager.settingsChanged(),
   });
   addSetting(MCP_AUDIT_DEFAULT_SCOPE_SETTING, {
-    name: tl("mcp.settings.audit_scope_name"),
-    description: tl("mcp.settings.audit_scope_desc"),
-    type: "select",
-    value: "current",
+    name: tl('mcp.settings.audit_scope_name'),
+    description: tl('mcp.settings.audit_scope_desc'),
+    type: 'select',
+    value: 'current',
     options: {
-      current: tl("mcp.settings.audit_scope_current"),
-      all: tl("mcp.settings.audit_scope_all"),
+      current: tl('mcp.settings.audit_scope_current'),
+      all: tl('mcp.settings.audit_scope_all'),
     },
-    icon: "view_in_ar",
+    icon: 'view_in_ar',
     onChange: () => auditManager.settingsChanged(),
   });
   refreshSettingsCategory();
@@ -717,6 +751,6 @@ export function settingsSetup(): void {
 export function settingsTeardown(): void {
   preservePluginSettingsForReload();
   settingsUiTeardown();
-  settings.splice(0).forEach((setting) => setting.delete());
+  settings.splice(0).forEach(setting => setting.delete());
   removeSettingsCategory();
 }

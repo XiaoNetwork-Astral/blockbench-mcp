@@ -1,16 +1,30 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
 
-import { z } from "zod";
-import { defineTool, type ToolDefinition } from "@/lib/factories";
-import { isHytaleFormat, getHytaleFormatType, getHytaleBlockSize, getAttachmentCollections, getAttachmentPieces, getCubeShadingMode, isCubeDoubleSided, validateNodeCount, getHytaleAnimationFPS, HYTALE_SHADING_MODES, HYTALE_QUAD_NORMALS, type HytaleCube, type HytaleGroup } from "@/lib/hytale";
-import { findGroupOrThrow, findElementOrThrow } from "@/lib/util";
+import {z} from 'zod';
+import {defineTool, type ToolDefinition} from '@/lib/factories';
+import {
+  isHytaleFormat,
+  getHytaleFormatType,
+  getHytaleBlockSize,
+  getAttachmentCollections,
+  getAttachmentPieces,
+  getCubeShadingMode,
+  isCubeDoubleSided,
+  validateNodeCount,
+  getHytaleAnimationFPS,
+  HYTALE_SHADING_MODES,
+  HYTALE_QUAD_NORMALS,
+  type HytaleCube,
+  type HytaleGroup,
+} from '@/lib/hytale';
+import {findGroupOrThrow, findElementOrThrow} from '@/lib/util';
 import {
   finishCreatedOutlinerEdit,
   resolveUniqueReference,
   resolveOutlinerParentOrThrow,
   rollbackCreatedOutlinerEdit,
-} from "@/lib/modelSafety";
+} from '@/lib/modelSafety';
 import {
   cubeIdOptionalSchema,
   vector3Schema,
@@ -18,15 +32,15 @@ import {
   boneNameSchema,
   stretchSchema,
   size2dSchema,
-} from "@/lib/zodObjects";
+} from '@/lib/zodObjects';
 
 function findHytaleAnimation(reference: string): _Animation {
-  const animations = (Animation as unknown as { all: _Animation[] }).all;
+  const animations = (Animation as unknown as {all: _Animation[]}).all;
   return resolveUniqueReference(
     reference,
     animations,
-    "Animation",
-    "inspect_animation"
+    'Animation',
+    'inspect_animation',
   );
 }
 
@@ -41,7 +55,7 @@ export const hytaleShadingModeEnum = z.enum(HYTALE_SHADING_MODES);
 export const hytaleQuadNormalEnum = z.enum(HYTALE_QUAD_NORMALS);
 
 /** Hytale loop modes */
-export const hytaleLoopModeEnum = z.enum(["loop", "hold", "once"]);
+export const hytaleLoopModeEnum = z.enum(['loop', 'hold', 'once']);
 
 // ============================================================================
 // Hytale Tool Parameter Schemas
@@ -55,11 +69,13 @@ export const hytaleSetCubePropertiesParametersSchema = z.object({
   cube_id: cubeIdOptionalSchema,
   shading_mode: hytaleShadingModeEnum
     .optional()
-    .describe("Shading mode: flat (no lighting), standard (normal), fullbright (emissive), reflective"),
+    .describe(
+      'Shading mode: flat (no lighting), standard (normal), fullbright (emissive), reflective',
+    ),
   double_sided: z
     .boolean()
     .optional()
-    .describe("Whether to render both sides of faces"),
+    .describe('Whether to render both sides of faces'),
 });
 
 /** Parameters for getting Hytale cube properties */
@@ -69,37 +85,39 @@ export const hytaleGetCubePropertiesParametersSchema = z.object({
 
 /** Parameters for creating a Hytale quad */
 export const hytaleCreateQuadParametersSchema = z.object({
-  name: z.string().describe("Name for the quad"),
-  position: vector3Schema.default([0, 0, 0]).describe("Position [x, y, z]"),
+  name: z.string().describe('Name for the quad'),
+  position: vector3Schema.default([0, 0, 0]).describe('Position [x, y, z]'),
   normal: hytaleQuadNormalEnum
-    .default("+Y")
-    .describe("Normal direction: +X, -X, +Y, -Y, +Z, -Z"),
+    .default('+Y')
+    .describe('Normal direction: +X, -X, +Y, -Y, +Z, -Z'),
   size: size2dSchema.default([16, 16]),
   group: z
     .string()
     .min(1)
     .optional()
-    .default("root")
+    .default('root')
     .describe(
-      "Parent group/bone UUID or unique name. Defaults to the Outliner root."
+      'Parent group/bone UUID or unique name. Defaults to the Outliner root.',
     ),
   double_sided: z
     .boolean()
     .default(true)
-    .describe("Whether to render both sides"),
+    .describe('Whether to render both sides'),
 });
 
 /** Parameters for setting attachment piece */
 export const hytaleSetAttachmentPieceParametersSchema = z.object({
-  group_name: z.string().describe("Name of the group to mark as attachment piece"),
-  is_piece: z.boolean().describe("Whether the group is an attachment piece"),
+  group_name: z
+    .string()
+    .describe('Name of the group to mark as attachment piece'),
+  is_piece: z.boolean().describe('Whether the group is an attachment piece'),
 });
 
 /** Parameters for creating visibility keyframe */
 export const hytaleCreateVisibilityKeyframeParametersSchema = z.object({
   bone_name: boneNameSchema,
-  time: z.number().describe("Time in seconds for the keyframe"),
-  visible: z.boolean().describe("Whether the bone is visible at this keyframe"),
+  time: z.number().describe('Time in seconds for the keyframe'),
+  visible: z.boolean().describe('Whether the bone is visible at this keyframe'),
   animation_id: animationIdOptionalSchema,
 });
 
@@ -107,7 +125,7 @@ export const hytaleCreateVisibilityKeyframeParametersSchema = z.object({
 export const hytaleSetAnimationLoopParametersSchema = z.object({
   animation_id: animationIdOptionalSchema,
   loop_mode: hytaleLoopModeEnum.describe(
-    "Loop mode: loop (continuous), hold (freeze on last frame), once (play once)"
+    'Loop mode: loop (continuous), hold (freeze on last frame), once (play once)',
   ),
 });
 
@@ -131,17 +149,20 @@ export const hytaleGetCubeStretchParametersSchema = z.object({
 // ============================================================================
 export const hytaleTools: ToolDefinition[] = [
   defineTool({
-    name: "hytale_get_format_info",
-    description: "Returns information about the current Hytale format. Requires the Hytale plugin and a Hytale format project to be active.",
+    name: 'hytale_get_format_info',
+    description:
+      'Returns information about the current Hytale format. Requires the Hytale plugin and a Hytale format project to be active.',
     annotations: {
-      title: "Get Hytale Format Info",
+      title: 'Get Hytale Format Info',
       readOnlyHint: true,
     },
     parameters: emptyParametersSchema,
-    status: "experimental",
+    status: 'experimental',
     async execute() {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format. Create or open a Hytale character or prop project first.");
+        throw new Error(
+          'Current project is not using a Hytale format. Create or open a Hytale character or prop project first.',
+        );
       }
       const formatType = getHytaleFormatType();
       const blockSize = getHytaleBlockSize();
@@ -163,20 +184,22 @@ export const hytaleTools: ToolDefinition[] = [
           quads: true,
         },
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_validate_model",
-    description: "Validates the current Hytale model against Hytale engine constraints (node count, UV sizes, etc.).",
+    name: 'hytale_validate_model',
+    description:
+      'Validates the current Hytale model against Hytale engine constraints (node count, UV sizes, etc.).',
     annotations: {
-      title: "Validate Hytale Model",
+      title: 'Validate Hytale Model',
       readOnlyHint: true,
     },
     parameters: emptyParametersSchema,
-    status: "experimental",
+    status: 'experimental',
     async execute() {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       const nodeValidation = validateNodeCount();
       const issues: string[] = [];
@@ -191,7 +214,9 @@ export const hytaleTools: ToolDefinition[] = [
         if (texture.width !== blockSize || texture.height < blockSize) {
           // Check for flipbook (vertically stacked frames)
           if (texture.height % blockSize !== 0) {
-            issues.push(`Texture "${texture.name}" has invalid dimensions (${texture.width}x${texture.height}). Expected width ${blockSize} and height multiple of ${blockSize}.`);
+            issues.push(
+              `Texture "${texture.name}" has invalid dimensions (${texture.width}x${texture.height}). Expected width ${blockSize} and height multiple of ${blockSize}.`,
+            );
           }
         }
       }
@@ -203,20 +228,22 @@ export const hytaleTools: ToolDefinition[] = [
         blockSize,
         textureCount: textures.length,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_set_cube_properties",
-    description: "Sets Hytale-specific properties on a cube: shading_mode (flat, standard, fullbright, reflective) and double_sided.",
+    name: 'hytale_set_cube_properties',
+    description:
+      'Sets Hytale-specific properties on a cube: shading_mode (flat, standard, fullbright, reflective) and double_sided.',
     annotations: {
-      title: "Set Hytale Cube Properties",
+      title: 'Set Hytale Cube Properties',
       destructiveHint: true,
     },
     parameters: hytaleSetCubePropertiesParametersSchema,
-    status: "experimental",
-    async execute({ cube_id, shading_mode, double_sided }) {
+    status: 'experimental',
+    async execute({cube_id, shading_mode, double_sided}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       let cube: Cube;
       if (cube_id) {
@@ -225,17 +252,16 @@ export const hytaleTools: ToolDefinition[] = [
           throw new Error(`Element "${cube_id}" is not a cube.`);
         }
         cube = element;
-      }
-      else {
+      } else {
         // @ts-ignore - Cube is globally available
         const selected = Cube.selected[0];
         if (!selected) {
-          throw new Error("No cube selected and no cube_id provided.");
+          throw new Error('No cube selected and no cube_id provided.');
         }
         cube = selected;
       }
       // @ts-ignore - Undo is globally available
-      Undo.initEdit({ elements: [cube] });
+      Undo.initEdit({elements: [cube]});
       const hytaleCube = cube as HytaleCube;
       if (shading_mode !== undefined) {
         hytaleCube.shading_mode = shading_mode;
@@ -244,27 +270,29 @@ export const hytaleTools: ToolDefinition[] = [
         hytaleCube.double_sided = double_sided;
       }
       // @ts-ignore - Undo is globally available
-      Undo.finishEdit("Set Hytale cube properties");
+      Undo.finishEdit('Set Hytale cube properties');
       return JSON.stringify({
         uuid: cube.uuid,
         name: cube.name,
         shading_mode: getCubeShadingMode(cube),
         double_sided: isCubeDoubleSided(cube),
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_get_cube_properties",
-    description: "Gets Hytale-specific properties from a cube (shading_mode, double_sided).",
+    name: 'hytale_get_cube_properties',
+    description:
+      'Gets Hytale-specific properties from a cube (shading_mode, double_sided).',
     annotations: {
-      title: "Get Hytale Cube Properties",
+      title: 'Get Hytale Cube Properties',
       readOnlyHint: true,
     },
     parameters: hytaleGetCubePropertiesParametersSchema,
-    status: "experimental",
-    async execute({ cube_id }) {
+    status: 'experimental',
+    async execute({cube_id}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       let cube: Cube;
       if (cube_id) {
@@ -273,12 +301,11 @@ export const hytaleTools: ToolDefinition[] = [
           throw new Error(`Element "${cube_id}" is not a cube.`);
         }
         cube = element;
-      }
-      else {
+      } else {
         // @ts-ignore - Cube is globally available
         const selected = Cube.selected[0];
         if (!selected) {
-          throw new Error("No cube selected and no cube_id provided.");
+          throw new Error('No cube selected and no cube_id provided.');
         }
         cube = selected;
       }
@@ -288,49 +315,43 @@ export const hytaleTools: ToolDefinition[] = [
         shading_mode: getCubeShadingMode(cube),
         double_sided: isCubeDoubleSided(cube),
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_create_quad",
-    description: "Creates a Hytale quad at the Outliner root unless a parent group or bone is supplied.",
+    name: 'hytale_create_quad',
+    description:
+      'Creates a Hytale quad at the Outliner root unless a parent group or bone is supplied.',
     annotations: {
-      title: "Create Hytale Quad",
+      title: 'Create Hytale Quad',
       destructiveHint: true,
     },
     parameters: hytaleCreateQuadParametersSchema,
-    status: "experimental",
-    async execute({ name, position, normal, size, group, double_sided }) {
+    status: 'experimental',
+    async execute({name, position, normal, size, group, double_sided}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
-      const outlinerParent = resolveOutlinerParentOrThrow(group, "cube");
+      const outlinerParent = resolveOutlinerParentOrThrow(group, 'cube');
       // Calculate from/to based on normal direction and size
       const [width, height] = size;
       const [x, y, z] = position;
-      let from: [
-        number,
-        number,
-        number
-      ];
-      let to: [
-        number,
-        number,
-        number
-      ];
+      let from: [number, number, number];
+      let to: [number, number, number];
       // Quads are essentially very thin cubes (0 depth in one dimension)
       switch (normal) {
-        case "+X":
-        case "-X":
+        case '+X':
+        case '-X':
           from = [x, y, z];
           to = [x, y + height, z + width];
           break;
-        case "+Y":
-        case "-Y":
+        case '+Y':
+        case '-Y':
           from = [x, y, z];
           to = [x + width, y, z + height];
           break;
-        case "+Z":
-        case "-Z":
+        case '+Z':
+        case '-Z':
           from = [x, y, z];
           to = [x + width, y + height, z];
           break;
@@ -338,7 +359,12 @@ export const hytaleTools: ToolDefinition[] = [
           from = [x, y, z];
           to = [x + width, y + height, z];
       }
-      Undo.initEdit({ elements: [], groups: [], outliner: true, collections: [] });
+      Undo.initEdit({
+        elements: [],
+        groups: [],
+        outliner: true,
+        collections: [],
+      });
       let cube: Cube | null = null;
       try {
         cube = new Cube({
@@ -349,17 +375,16 @@ export const hytaleTools: ToolDefinition[] = [
         }).init();
         const hytaleCube = cube as HytaleCube;
         hytaleCube.double_sided = double_sided;
-        hytaleCube.shading_mode = "standard";
+        hytaleCube.shading_mode = 'standard';
         cube.addTo(outlinerParent);
-      }
-      catch (error) {
+      } catch (error) {
         rollbackCreatedOutlinerEdit(cube ? [cube] : []);
         throw error;
       }
       if (!cube) {
-        throw new Error("Failed to create Hytale quad.");
+        throw new Error('Failed to create Hytale quad.');
       }
-      finishCreatedOutlinerEdit("Create Hytale quad", [cube]);
+      finishCreatedOutlinerEdit('Create Hytale quad', [cube]);
       // @ts-ignore - Canvas is globally available
       Canvas.updateAll();
       return JSON.stringify({
@@ -369,29 +394,32 @@ export const hytaleTools: ToolDefinition[] = [
         from,
         to,
         double_sided,
-        parent: outlinerParent === "root"
-          ? "root"
-          : { uuid: outlinerParent.uuid, name: outlinerParent.name },
+        parent:
+          outlinerParent === 'root'
+            ? 'root'
+            : {uuid: outlinerParent.uuid, name: outlinerParent.name},
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_list_attachments",
-    description: "Lists all attachment collections in the current Hytale project.",
+    name: 'hytale_list_attachments',
+    description:
+      'Lists all attachment collections in the current Hytale project.',
     annotations: {
-      title: "List Hytale Attachments",
+      title: 'List Hytale Attachments',
       readOnlyHint: true,
     },
     parameters: emptyParametersSchema,
-    status: "experimental",
+    status: 'experimental',
     async execute() {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       const attachments = getAttachmentCollections();
       return JSON.stringify({
         count: attachments.length,
-        attachments: attachments.map((a) => ({
+        attachments: attachments.map(a => ({
           uuid: a.uuid,
           name: a.name,
           texture: a.texture ?? null,
@@ -399,82 +427,88 @@ export const hytaleTools: ToolDefinition[] = [
           elementCount: a.children?.length ?? 0,
         })),
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_set_attachment_piece",
-    description: "Marks or unmarks a group as an attachment piece. Attachment pieces attach to like-named bones in the main model.",
+    name: 'hytale_set_attachment_piece',
+    description:
+      'Marks or unmarks a group as an attachment piece. Attachment pieces attach to like-named bones in the main model.',
     annotations: {
-      title: "Set Attachment Piece",
+      title: 'Set Attachment Piece',
       destructiveHint: true,
     },
     parameters: hytaleSetAttachmentPieceParametersSchema,
-    status: "experimental",
-    async execute({ group_name, is_piece }) {
+    status: 'experimental',
+    async execute({group_name, is_piece}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       const group = findGroupOrThrow(group_name);
       // @ts-ignore - Undo is globally available
-      Undo.initEdit({ outliner: true });
+      Undo.initEdit({outliner: true});
       (group as HytaleGroup).is_piece = is_piece;
       // @ts-ignore - Undo is globally available
-      Undo.finishEdit("Set attachment piece");
+      Undo.finishEdit('Set attachment piece');
       return JSON.stringify({
         uuid: group.uuid,
         name: group.name,
         is_piece,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_list_attachment_pieces",
-    description: "Lists all groups marked as attachment pieces.",
+    name: 'hytale_list_attachment_pieces',
+    description: 'Lists all groups marked as attachment pieces.',
     annotations: {
-      title: "List Attachment Pieces",
+      title: 'List Attachment Pieces',
       readOnlyHint: true,
     },
     parameters: emptyParametersSchema,
-    status: "experimental",
+    status: 'experimental',
     async execute() {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       const pieces = getAttachmentPieces();
       return JSON.stringify({
         count: pieces.length,
-        pieces: pieces.map((p) => ({
+        pieces: pieces.map(p => ({
           uuid: p.uuid,
           name: p.name,
           origin: p.origin,
         })),
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_create_visibility_keyframe",
-    description: "Creates a visibility keyframe for a bone. Hytale supports toggling node visibility at keyframes.",
+    name: 'hytale_create_visibility_keyframe',
+    description:
+      'Creates a visibility keyframe for a bone. Hytale supports toggling node visibility at keyframes.',
     annotations: {
-      title: "Create Visibility Keyframe",
+      title: 'Create Visibility Keyframe',
       destructiveHint: true,
     },
     parameters: hytaleCreateVisibilityKeyframeParametersSchema,
-    status: "experimental",
-    async execute({ bone_name, time, visible, animation_id }) {
+    status: 'experimental',
+    async execute({bone_name, time, visible, animation_id}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       // Find animation
       // @ts-ignore - Animation is globally available
       let animation: _Animation;
       if (animation_id) {
         animation = findHytaleAnimation(animation_id);
-      }
-      else {
+      } else {
         // @ts-ignore - Animation is globally available
         animation = Animator.selected;
         if (!animation) {
-          throw new Error("No animation selected and no animation_id provided.");
+          throw new Error(
+            'No animation selected and no animation_id provided.',
+          );
         }
       }
       // Find bone animator
@@ -483,19 +517,19 @@ export const hytaleTools: ToolDefinition[] = [
         throw new Error(`Could not get animator for bone "${bone_name}".`);
       }
       // @ts-ignore - Undo is globally available
-      Undo.initEdit({ animations: [animation] });
+      Undo.initEdit({animations: [animation]});
       // Create visibility keyframe
       // Hytale uses a "visibility" channel for BoneAnimator
       // @ts-ignore - addKeyframe may have visibility channel
       const keyframe = animator.addKeyframe({
-        channel: "visibility",
+        channel: 'visibility',
         time,
-        data_points: [{ visible }],
+        data_points: [{visible}],
       });
       // @ts-ignore - Undo is globally available
-      Undo.finishEdit("Create visibility keyframe");
+      Undo.finishEdit('Create visibility keyframe');
       // @ts-ignore - updateKeyframeSelection may exist
-      if (typeof updateKeyframeSelection === "function") {
+      if (typeof updateKeyframeSelection === 'function') {
         updateKeyframeSelection();
       }
       return JSON.stringify({
@@ -506,58 +540,63 @@ export const hytaleTools: ToolDefinition[] = [
         visible,
         keyframe_uuid: keyframe?.uuid,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_set_animation_loop",
-    description: 'Sets the loop mode for a Hytale animation. Hytale supports "loop" (continuous) or "hold" (freeze on last frame).',
+    name: 'hytale_set_animation_loop',
+    description:
+      'Sets the loop mode for a Hytale animation. Hytale supports "loop" (continuous) or "hold" (freeze on last frame).',
     annotations: {
-      title: "Set Animation Loop Mode",
+      title: 'Set Animation Loop Mode',
       destructiveHint: true,
     },
     parameters: hytaleSetAnimationLoopParametersSchema,
-    status: "experimental",
-    async execute({ animation_id, loop_mode }) {
+    status: 'experimental',
+    async execute({animation_id, loop_mode}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       // Find animation
       // @ts-ignore - Animation is globally available
       let animation: _Animation;
       if (animation_id) {
         animation = findHytaleAnimation(animation_id);
-      }
-      else {
+      } else {
         // @ts-ignore - Animation is globally available
         animation = Animator.selected;
         if (!animation) {
-          throw new Error("No animation selected and no animation_id provided.");
+          throw new Error(
+            'No animation selected and no animation_id provided.',
+          );
         }
       }
       // @ts-ignore - Undo is globally available
-      Undo.initEdit({ animations: [animation] });
+      Undo.initEdit({animations: [animation]});
       animation.loop = loop_mode;
       // @ts-ignore - Undo is globally available
-      Undo.finishEdit("Set animation loop mode");
+      Undo.finishEdit('Set animation loop mode');
       return JSON.stringify({
         animation: animation.name,
         uuid: animation.uuid,
         loop_mode,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_set_cube_stretch",
-    description: "Sets the stretch values for a cube. Hytale uses stretch instead of float sizes for better UV handling.",
+    name: 'hytale_set_cube_stretch',
+    description:
+      'Sets the stretch values for a cube. Hytale uses stretch instead of float sizes for better UV handling.',
     annotations: {
-      title: "Set Cube Stretch",
+      title: 'Set Cube Stretch',
       destructiveHint: true,
     },
     parameters: hytaleSetCubeStretchParametersSchema,
-    status: "experimental",
-    async execute({ cube_id, stretch }) {
+    status: 'experimental',
+    async execute({cube_id, stretch}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       let cube: Cube;
       if (cube_id) {
@@ -566,21 +605,20 @@ export const hytaleTools: ToolDefinition[] = [
           throw new Error(`Element "${cube_id}" is not a cube.`);
         }
         cube = element;
-      }
-      else {
+      } else {
         // @ts-ignore - Cube is globally available
         const selected = Cube.selected[0];
         if (!selected) {
-          throw new Error("No cube selected and no cube_id provided.");
+          throw new Error('No cube selected and no cube_id provided.');
         }
         cube = selected;
       }
       // @ts-ignore - Undo is globally available
-      Undo.initEdit({ elements: [cube] });
+      Undo.initEdit({elements: [cube]});
       // @ts-ignore - stretch property on cube
       cube.stretch = [...stretch];
       // @ts-ignore - Undo is globally available
-      Undo.finishEdit("Set cube stretch");
+      Undo.finishEdit('Set cube stretch');
       // @ts-ignore - Canvas is globally available
       Canvas.updateAll();
       return JSON.stringify({
@@ -588,20 +626,21 @@ export const hytaleTools: ToolDefinition[] = [
         name: cube.name,
         stretch,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "hytale_get_cube_stretch",
-    description: "Gets the stretch values for a cube.",
+    name: 'hytale_get_cube_stretch',
+    description: 'Gets the stretch values for a cube.',
     annotations: {
-      title: "Get Cube Stretch",
+      title: 'Get Cube Stretch',
       readOnlyHint: true,
     },
     parameters: hytaleGetCubeStretchParametersSchema,
-    status: "experimental",
-    async execute({ cube_id }) {
+    status: 'experimental',
+    async execute({cube_id}) {
       if (!isHytaleFormat()) {
-        throw new Error("Current project is not using a Hytale format.");
+        throw new Error('Current project is not using a Hytale format.');
       }
       let cube: Cube;
       if (cube_id) {
@@ -610,12 +649,11 @@ export const hytaleTools: ToolDefinition[] = [
           throw new Error(`Element "${cube_id}" is not a cube.`);
         }
         cube = element;
-      }
-      else {
+      } else {
         // @ts-ignore - Cube is globally available
         const selected = Cube.selected[0];
         if (!selected) {
-          throw new Error("No cube selected and no cube_id provided.");
+          throw new Error('No cube selected and no cube_id provided.');
         }
         cube = selected;
       }
@@ -626,6 +664,6 @@ export const hytaleTools: ToolDefinition[] = [
         name: cube.name,
         stretch,
       });
-    }
-  })
+    },
+  }),
 ];

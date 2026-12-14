@@ -7,7 +7,7 @@ export interface NamedUuidReference {
 export function vectorsNearlyEqual(
   actual: ArrayLike<number>,
   expected: ArrayLike<number>,
-  tolerance = 1e-9
+  tolerance = 1e-9,
 ): boolean {
   if (actual.length !== expected.length) return false;
   for (let index = 0; index < actual.length; index++) {
@@ -27,46 +27,53 @@ export function resolveUniqueReference<T extends NamedUuidReference>(
   reference: string,
   candidates: readonly T[],
   kind: string,
-  discoveryTool: string
+  discoveryTool: string,
 ): T {
-  const uuidMatches = candidates.filter((candidate) => candidate.uuid === reference);
+  const uuidMatches = candidates.filter(
+    candidate => candidate.uuid === reference,
+  );
   if (uuidMatches.length === 1) return uuidMatches[0];
   if (uuidMatches.length > 1) {
     throw new Error(
       `${kind} UUID "${reference}" is duplicated in the current project. ` +
-        "Stop editing and repair the project before continuing."
+        'Stop editing and repair the project before continuing.',
     );
   }
 
-  const nameMatches = candidates.filter((candidate) => candidate.name === reference);
+  const nameMatches = candidates.filter(
+    candidate => candidate.name === reference,
+  );
   if (nameMatches.length === 1) return nameMatches[0];
   if (nameMatches.length > 1) {
     throw new Error(
       `${kind} name "${reference}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map((candidate) => candidate.uuid).join(", ")}). ` +
-        `Use an exact UUID from ${discoveryTool}.`
+        `${nameMatches.map(candidate => candidate.uuid).join(', ')}). ` +
+        `Use an exact UUID from ${discoveryTool}.`,
     );
   }
 
   throw new Error(
-    `${kind} "${reference}" was not found. Use ${discoveryTool} to inspect valid references.`
+    `${kind} "${reference}" was not found. Use ${discoveryTool} to inspect valid references.`,
   );
 }
 
 export type ExplicitOutlinerParent =
-  | "root"
-  | (OutlinerNode & { children: OutlinerNode[] });
+  'root' | (OutlinerNode & {children: OutlinerNode[]});
 
-function listOutlinerParents(): Array<OutlinerNode & { children: OutlinerNode[] }> {
-  const parents: Array<OutlinerNode & { children: OutlinerNode[] }> = [];
+function listOutlinerParents(): Array<
+  OutlinerNode & {children: OutlinerNode[]}
+> {
+  const parents: Array<OutlinerNode & {children: OutlinerNode[]}> = [];
   const seen = new Set<string>();
 
   const visit = (node: OutlinerNode): void => {
-    const possibleParent = node as OutlinerNode & { children?: OutlinerNode[] };
+    const possibleParent = node as OutlinerNode & {children?: OutlinerNode[]};
     if (Array.isArray(possibleParent.children)) {
       if (!seen.has(node.uuid)) {
         seen.add(node.uuid);
-        parents.push(possibleParent as OutlinerNode & { children: OutlinerNode[] });
+        parents.push(
+          possibleParent as OutlinerNode & {children: OutlinerNode[]},
+        );
       }
       for (const child of possibleParent.children) visit(child);
     }
@@ -79,25 +86,25 @@ function listOutlinerParents(): Array<OutlinerNode & { children: OutlinerNode[] 
 /** Resolve the caller's mandatory parent without ever falling back to root. */
 export function resolveOutlinerParentOrThrow(
   reference: string,
-  childType?: string
+  childType?: string,
 ): ExplicitOutlinerParent {
-  if (reference === "root") return "root";
+  if (reference === 'root') return 'root';
 
   const parent = resolveUniqueReference(
     reference,
     listOutlinerParents(),
-    "Outliner parent",
-    "list_outline"
+    'Outliner parent',
+    'list_outline',
   );
 
-  const childTypes = parent.getTypeBehavior?.("child_types");
+  const childTypes = parent.getTypeBehavior?.('child_types');
   if (
     childType &&
     Array.isArray(childTypes) &&
     !childTypes.includes(childType)
   ) {
     throw new Error(
-      `Outliner parent "${parent.name}" (${parent.uuid}) cannot contain ${childType} nodes.`
+      `Outliner parent "${parent.name}" (${parent.uuid}) cannot contain ${childType} nodes.`,
     );
   }
   return parent;
@@ -118,19 +125,20 @@ export function collectOutlinerSubtree(roots: readonly OutlinerNode[]): {
     if (node instanceof Group) groups.push(node);
     else if (node instanceof OutlinerElement) elements.push(node);
 
-    const children = (node as OutlinerNode & { children?: OutlinerNode[] }).children;
+    const children = (node as OutlinerNode & {children?: OutlinerNode[]})
+      .children;
     if (Array.isArray(children)) {
       for (const child of children) visit(child);
     }
   };
 
   for (const root of roots) visit(root);
-  return { elements, groups };
+  return {elements, groups};
 }
 
 function addOffset(
   vector: ArrayLike<number>,
-  offset: readonly [number, number, number]
+  offset: readonly [number, number, number],
 ): [number, number, number] {
   return [
     Number(vector[0]) + offset[0],
@@ -142,7 +150,7 @@ function addOffset(
 /** Translate an Outliner subtree in model coordinates, including pivots. */
 export function translateOutlinerSubtree(
   root: OutlinerNode,
-  offset: readonly [number, number, number]
+  offset: readonly [number, number, number],
 ): void {
   const visit = (node: OutlinerNode): void => {
     if (node instanceof Group) {
@@ -155,8 +163,8 @@ export function translateOutlinerSubtree(
       node.origin.V3_set(addOffset(node.origin, offset));
     } else {
       const positioned = node as OutlinerNode & {
-        position?: ArrayLike<number> & { V3_set?: (value: number[]) => void };
-        origin?: ArrayLike<number> & { V3_set?: (value: number[]) => void };
+        position?: ArrayLike<number> & {V3_set?: (value: number[]) => void};
+        origin?: ArrayLike<number> & {V3_set?: (value: number[]) => void};
       };
       if (positioned.position?.V3_set) {
         positioned.position.V3_set(addOffset(positioned.position, offset));
@@ -165,7 +173,8 @@ export function translateOutlinerSubtree(
       }
     }
 
-    const children = (node as OutlinerNode & { children?: OutlinerNode[] }).children;
+    const children = (node as OutlinerNode & {children?: OutlinerNode[]})
+      .children;
     if (Array.isArray(children)) children.forEach(visit);
     node.preview_controller?.updateAll(node);
   };
@@ -174,9 +183,9 @@ export function translateOutlinerSubtree(
 
 export function finishCreatedOutlinerEdit(
   action: string,
-  roots: readonly OutlinerNode[]
+  roots: readonly OutlinerNode[],
 ): void {
-  const { elements, groups } = collectOutlinerSubtree(roots);
+  const {elements, groups} = collectOutlinerSubtree(roots);
   Undo.finishEdit(action, {
     elements,
     groups,
@@ -191,7 +200,7 @@ export function finishCreatedOutlinerEdit(
  * the still-unhandled new roots then clears Blockbench's UUID registries.
  */
 export function rollbackCreatedOutlinerEdit(
-  roots: readonly OutlinerNode[]
+  roots: readonly OutlinerNode[],
 ): void {
   try {
     (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);

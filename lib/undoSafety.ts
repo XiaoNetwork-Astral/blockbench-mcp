@@ -4,7 +4,7 @@ interface UndoSafetyTarget {
 }
 
 function currentUndoSystem(): UndoSafetyTarget | undefined {
-  return (globalThis as typeof globalThis & { Undo?: UndoSafetyTarget }).Undo;
+  return (globalThis as typeof globalThis & {Undo?: UndoSafetyTarget}).Undo;
 }
 
 export function captureUndoEditToken(): unknown {

@@ -3,11 +3,11 @@ export interface PaintPoint {
   y: number;
 }
 
-export type SelectionCombineMode = "create" | "add" | "subtract" | "intersect";
+export type SelectionCombineMode = 'create' | 'add' | 'subtract' | 'intersect';
 
 function pushPoint(points: PaintPoint[], x: number, y: number): void {
   const last = points[points.length - 1];
-  if (!last || last.x !== x || last.y !== y) points.push({ x, y });
+  if (!last || last.x !== x || last.y !== y) points.push({x, y});
 }
 
 function rasterLine(start: PaintPoint, end: PaintPoint): PaintPoint[] {
@@ -23,7 +23,7 @@ function rasterLine(start: PaintPoint, end: PaintPoint): PaintPoint[] {
   const result: PaintPoint[] = [];
 
   while (true) {
-    result.push({ x, y });
+    result.push({x, y});
     if (x === targetX && y === targetY) break;
     const doubled = error * 2;
     if (doubled > -dy) {
@@ -41,12 +41,13 @@ function rasterLine(start: PaintPoint, end: PaintPoint): PaintPoint[] {
 /** Convert caller-supplied stroke anchors into deterministic pixel coordinates. */
 export function rasterStroke(
   anchors: PaintPoint[],
-  connect: boolean
+  connect: boolean,
 ): PaintPoint[] {
   if (!anchors.length) return [];
   if (!connect) {
     const result: PaintPoint[] = [];
-    for (const point of anchors) pushPoint(result, Math.round(point.x), Math.round(point.y));
+    for (const point of anchors)
+      pushPoint(result, Math.round(point.x), Math.round(point.y));
     return result;
   }
 
@@ -68,12 +69,18 @@ function maskBounds(
   x1: number,
   y1: number,
   x2: number,
-  y2: number
+  y2: number,
 ): [number, number, number, number] {
   const startX = Math.max(0, Math.floor(Math.min(x1, x2)));
   const startY = Math.max(0, Math.floor(Math.min(y1, y2)));
-  const endX = Math.min(width, Math.max(startX + 1, Math.ceil(Math.max(x1, x2))));
-  const endY = Math.min(height, Math.max(startY + 1, Math.ceil(Math.max(y1, y2))));
+  const endX = Math.min(
+    width,
+    Math.max(startX + 1, Math.ceil(Math.max(x1, x2))),
+  );
+  const endY = Math.min(
+    height,
+    Math.max(startY + 1, Math.ceil(Math.max(y1, y2))),
+  );
   return [startX, startY, endX, endY];
 }
 
@@ -83,10 +90,17 @@ export function rectangleSelectionMask(
   x1: number,
   y1: number,
   x2: number,
-  y2: number
+  y2: number,
 ): Uint8Array {
   const mask = new Uint8Array(width * height);
-  const [startX, startY, endX, endY] = maskBounds(width, height, x1, y1, x2, y2);
+  const [startX, startY, endX, endY] = maskBounds(
+    width,
+    height,
+    x1,
+    y1,
+    x2,
+    y2,
+  );
   for (let y = startY; y < endY; y++) {
     mask.fill(1, y * width + startX, y * width + endX);
   }
@@ -99,10 +113,17 @@ export function ellipseSelectionMask(
   x1: number,
   y1: number,
   x2: number,
-  y2: number
+  y2: number,
 ): Uint8Array {
   const mask = new Uint8Array(width * height);
-  const [startX, startY, endX, endY] = maskBounds(width, height, x1, y1, x2, y2);
+  const [startX, startY, endX, endY] = maskBounds(
+    width,
+    height,
+    x1,
+    y1,
+    x2,
+    y2,
+  );
   const centerX = (startX + endX) / 2;
   const centerY = (startY + endY) / 2;
   const radiusX = Math.max(0.5, (endX - startX) / 2);
@@ -120,29 +141,29 @@ export function ellipseSelectionMask(
 export function combineSelectionMasks(
   current: Uint8Array,
   incoming: Uint8Array,
-  mode: SelectionCombineMode
+  mode: SelectionCombineMode,
 ): Uint8Array {
   if (current.length !== incoming.length) {
-    throw new Error("Selection masks must have matching dimensions.");
+    throw new Error('Selection masks must have matching dimensions.');
   }
-  if (mode === "create") return incoming.slice();
+  if (mode === 'create') return incoming.slice();
   const result = new Uint8Array(current.length);
   for (let index = 0; index < result.length; index++) {
     const before = current[index] !== 0;
     const next = incoming[index] !== 0;
     result[index] = Number(
-      mode === "add"
+      mode === 'add'
         ? before || next
-        : mode === "subtract"
+        : mode === 'subtract'
           ? before && !next
-          : before && next
+          : before && next,
     );
   }
   return result;
 }
 
 export function invertSelectionMask(mask: Uint8Array): Uint8Array {
-  return mask.map((value) => Number(!value));
+  return mask.map(value => Number(!value));
 }
 
 /** Expand or contract a binary selection using a round pixel radius. */
@@ -151,7 +172,7 @@ export function resizeSelectionMask(
   width: number,
   height: number,
   radius: number,
-  expand: boolean
+  expand: boolean,
 ): Uint8Array {
   const result = new Uint8Array(mask.length);
   const radiusSquared = radius * radius;
@@ -163,16 +184,21 @@ export function resizeSelectionMask(
         continue;
       }
       let foundOpposite = false;
-      for (let offsetY = -radius; offsetY <= radius && !foundOpposite; offsetY++) {
+      for (
+        let offsetY = -radius;
+        offsetY <= radius && !foundOpposite;
+        offsetY++
+      ) {
         for (let offsetX = -radius; offsetX <= radius; offsetX++) {
           if (offsetX * offsetX + offsetY * offsetY > radiusSquared) continue;
           const sampleX = x + offsetX;
           const sampleY = y + offsetY;
-          const sampleSelected = sampleX >= 0
-            && sampleX < width
-            && sampleY >= 0
-            && sampleY < height
-            && mask[sampleY * width + sampleX] !== 0;
+          const sampleSelected =
+            sampleX >= 0 &&
+            sampleX < width &&
+            sampleY >= 0 &&
+            sampleY < height &&
+            mask[sampleY * width + sampleX] !== 0;
           if (sampleSelected !== selected) {
             foundOpposite = true;
             break;
@@ -193,7 +219,7 @@ export function colorMatchMask(
   startY: number,
   tolerancePercent: number,
   connected: boolean,
-  allowed: (x: number, y: number) => boolean = () => true
+  allowed: (x: number, y: number) => boolean = () => true,
 ): Uint8Array {
   const result = new Uint8Array(width * height);
   const x = Math.floor(startX);
@@ -211,7 +237,7 @@ export function colorMatchMask(
       for (let channel = 0; channel < 4; channel++) {
         maxDifference = Math.max(
           maxDifference,
-          Math.abs(pixels[offset + channel] - pixels[targetOffset + channel])
+          Math.abs(pixels[offset + channel] - pixels[targetOffset + channel]),
         );
       }
       if (maxDifference <= threshold) matches[py * width + px] = 1;

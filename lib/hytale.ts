@@ -4,24 +4,39 @@
  */
 
 // Hytale format IDs as defined in the Hytale plugin
-export const HYTALE_FORMAT_IDS = ["hytale_character", "hytale_prop"] as const;
+export const HYTALE_FORMAT_IDS = ['hytale_character', 'hytale_prop'] as const;
 export type HytaleFormatId = (typeof HYTALE_FORMAT_IDS)[number];
 
 // Hytale shading modes for cubes
-export const HYTALE_SHADING_MODES = ["flat", "standard", "fullbright", "reflective"] as const;
+export const HYTALE_SHADING_MODES = [
+  'flat',
+  'standard',
+  'fullbright',
+  'reflective',
+] as const;
 export type HytaleShadingMode = (typeof HYTALE_SHADING_MODES)[number];
 
 // Quad normal directions
-export const HYTALE_QUAD_NORMALS = ["+X", "-X", "+Y", "-Y", "+Z", "-Z"] as const;
+export const HYTALE_QUAD_NORMALS = [
+  '+X',
+  '-X',
+  '+Y',
+  '-Y',
+  '+Z',
+  '-Z',
+] as const;
 
 /**
  * Check if the Hytale plugin is installed and enabled in Blockbench.
  */
 export function isHytalePluginInstalled(): boolean {
   // @ts-ignore - Plugins is globally available in Blockbench
-  if (typeof Plugins === "undefined") return false;
+  if (typeof Plugins === 'undefined') return false;
   // @ts-ignore - Plugins.installed is an array of installed plugins
-  return Plugins.installed?.some?.((p: { id: string; disabled: boolean }) => p.id === "hytale_plugin" && !p.disabled) ?? false;
+  return (Plugins.installed?.some?.((p: {id: string; disabled: boolean}) =>
+        p.id === 'hytale_plugin' && !p.disabled,
+    ) ?? false
+  );
 }
 
 /**
@@ -29,7 +44,7 @@ export function isHytalePluginInstalled(): boolean {
  */
 export function isHytaleFormat(): boolean {
   // @ts-ignore - Format is globally available in Blockbench
-  if (typeof Format === "undefined" || !Format?.id) return false;
+  if (typeof Format === 'undefined' || !Format?.id) return false;
   return HYTALE_FORMAT_IDS.includes(Format.id as HytaleFormatId);
 }
 
@@ -37,12 +52,12 @@ export function isHytaleFormat(): boolean {
  * Get the current Hytale format type (character or prop).
  * Returns null if not a Hytale format.
  */
-export function getHytaleFormatType(): "character" | "prop" | null {
+export function getHytaleFormatType(): 'character' | 'prop' | null {
   if (!isHytaleFormat()) return null;
   // @ts-ignore - Format is globally available in Blockbench
-  if (Format.id === "hytale_character") return "character";
+  if (Format.id === 'hytale_character') return 'character';
   // @ts-ignore - Format is globally available in Blockbench
-  if (Format.id === "hytale_prop") return "prop";
+  if (Format.id === 'hytale_prop') return 'prop';
   return null;
 }
 
@@ -52,8 +67,8 @@ export function getHytaleFormatType(): "character" | "prop" | null {
  */
 export function getHytaleBlockSize(): number {
   const formatType = getHytaleFormatType();
-  if (formatType === "character") return 64;
-  if (formatType === "prop") return 32;
+  if (formatType === 'character') return 64;
+  if (formatType === 'prop') return 32;
   return 16; // Default Blockbench block size
 }
 
@@ -85,10 +100,10 @@ export interface HytaleAttachmentCollection extends Collection {
 export function getAttachmentCollections(): HytaleAttachmentCollection[] {
   if (!isHytalePluginInstalled()) return [];
   // @ts-ignore - Collection is globally available in Blockbench
-  if (typeof Collection === "undefined") return [];
+  if (typeof Collection === 'undefined') return [];
   // @ts-ignore - Collection.all contains all collections
   return (Collection.all ?? []).filter(
-    (c: Collection) => c.export_codec === "blockymodel"
+    (c: Collection) => c.export_codec === 'blockymodel',
   ) as HytaleAttachmentCollection[];
 }
 
@@ -97,10 +112,10 @@ export function getAttachmentCollections(): HytaleAttachmentCollection[] {
  */
 export function getAttachmentPieces(): HytaleGroup[] {
   // @ts-ignore - Group is globally available in Blockbench
-  if (typeof Group === "undefined") return [];
+  if (typeof Group === 'undefined') return [];
   // @ts-ignore - Group.all contains all groups
   return (Group.all ?? []).filter(
-    (g: Group) => (g as HytaleGroup).is_piece === true
+    (g: Group) => (g as HytaleGroup).is_piece === true,
   ) as HytaleGroup[];
 }
 
@@ -109,7 +124,7 @@ export function getAttachmentPieces(): HytaleGroup[] {
  */
 export function getCubeShadingMode(cube: Cube): HytaleShadingMode {
   const hytaleCube = cube as HytaleCube;
-  return hytaleCube.shading_mode ?? "standard";
+  return hytaleCube.shading_mode ?? 'standard';
 }
 
 /**
@@ -139,9 +154,9 @@ export function getHytaleMaxNodes(): number {
  */
 export function countProjectNodes(): number {
   // @ts-ignore - Group is globally available in Blockbench
-  if (typeof Group === "undefined") return 0;
+  if (typeof Group === 'undefined') return 0;
   // @ts-ignore - Cube is globally available in Blockbench
-  if (typeof Cube === "undefined") return 0;
+  if (typeof Cube === 'undefined') return 0;
 
   let count = 0;
   // @ts-ignore - Group.all contains all groups
@@ -158,7 +173,9 @@ export function countProjectNodes(): number {
     // and counted as part of the group. Otherwise count separately.
     const parent = cube.parent;
     if (parent instanceof Group) {
-      const siblings = parent.children.filter((candidate) => candidate instanceof Cube);
+      const siblings = parent.children.filter(
+        candidate => candidate instanceof Cube,
+      );
       if (siblings.length > 1) {
         count += 1;
       }
@@ -173,7 +190,12 @@ export function countProjectNodes(): number {
 /**
  * Validate node count against Hytale limit.
  */
-export function validateNodeCount(): { valid: boolean; count: number; max: number; message?: string } {
+export function validateNodeCount(): {
+  valid: boolean;
+  count: number;
+  max: number;
+  message?: string;
+} {
   const count = countProjectNodes();
   const max = getHytaleMaxNodes();
   const valid = count <= max;

@@ -1,4 +1,4 @@
-import type { Box3, BufferGeometry, Object3D } from "three";
+import type {Box3, BufferGeometry, Object3D} from 'three';
 
 export interface OutlinerGeometryNode {
   scene_object: Object3D;
@@ -21,7 +21,7 @@ type ObjectWithGeometry = Object3D & {
  */
 export function expandOutlinerGeometryWorldBounds(
   node: OutlinerGeometryNode,
-  target: Box3
+  target: Box3,
 ): Box3 {
   const sceneObject = node.scene_object as ObjectWithGeometry;
   sceneObject.updateWorldMatrix(true, false);
@@ -30,7 +30,9 @@ export function expandOutlinerGeometryWorldBounds(
   if (geometry?.attributes?.position) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     if (geometry.boundingBox && !geometry.boundingBox.isEmpty()) {
-      target.union(geometry.boundingBox.clone().applyMatrix4(sceneObject.matrixWorld));
+      target.union(
+        geometry.boundingBox.clone().applyMatrix4(sceneObject.matrixWorld),
+      );
     }
   }
 

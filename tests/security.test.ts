@@ -1,8 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import {
-  isAuthorizedMcpRequest,
-  isLoopbackMcpHost,
-} from "@/lib/security";
+import {describe, expect, test} from 'bun:test';
+import {isAuthorizedMcpRequest, isLoopbackMcpHost} from '@/lib/security';
 import {
   DEFAULT_MCP_BIND_HOST,
   createMcpAuthToken,
@@ -10,48 +7,68 @@ import {
   isValidMcpAuthToken,
   normalizeMcpAuthToken,
   normalizeMcpBindHost,
-} from "@/lib/pluginSettings";
+} from '@/lib/pluginSettings';
 
-describe("local MCP network boundary", () => {
-  test("defaults to loopback but accepts explicit bind addresses", () => {
-    expect(DEFAULT_MCP_BIND_HOST).toBe("127.0.0.1");
-    expect(normalizeMcpBindHost(" 192.168.1.20 ")).toBe("192.168.1.20");
-    expect(normalizeMcpBindHost("*")).toBe("0.0.0.0");
-    expect(normalizeMcpBindHost("http://example.test")).toBe(DEFAULT_MCP_BIND_HOST);
-    expect(normalizeMcpBindHost("example.test:3000")).toBe(DEFAULT_MCP_BIND_HOST);
-    expect(formatMcpHostForUrl("::1")).toBe("[::1]");
+describe('local MCP network boundary', () => {
+  test('defaults to loopback but accepts explicit bind addresses', () => {
+    expect(DEFAULT_MCP_BIND_HOST).toBe('127.0.0.1');
+    expect(normalizeMcpBindHost(' 192.168.1.20 ')).toBe('192.168.1.20');
+    expect(normalizeMcpBindHost('*')).toBe('0.0.0.0');
+    expect(normalizeMcpBindHost('http://example.test')).toBe(
+      DEFAULT_MCP_BIND_HOST,
+    );
+    expect(normalizeMcpBindHost('example.test:3000')).toBe(
+      DEFAULT_MCP_BIND_HOST,
+    );
+    expect(formatMcpHostForUrl('::1')).toBe('[::1]');
   });
 
-  test("distinguishes local-only and network-exposed listen addresses", () => {
-    for (const host of ["127.0.0.1", "127.9.8.7", "localhost", "::1", "[::1]"]) {
+  test('distinguishes local-only and network-exposed listen addresses', () => {
+    for (const host of [
+      '127.0.0.1',
+      '127.9.8.7',
+      'localhost',
+      '::1',
+      '[::1]',
+    ]) {
       expect(isLoopbackMcpHost(host)).toBe(true);
     }
-    for (const host of ["0.0.0.0", "::", "192.168.1.20", "mcp.example.test"]) {
+    for (const host of ['0.0.0.0', '::', '192.168.1.20', 'mcp.example.test']) {
       expect(isLoopbackMcpHost(host)).toBe(false);
     }
   });
 
-  test("requires the exact bearer credential", () => {
-    const token = "a".repeat(64);
+  test('requires the exact bearer credential', () => {
+    const token = 'a'.repeat(64);
     expect(isAuthorizedMcpRequest({}, token)).toBe(false);
-    expect(isAuthorizedMcpRequest({ authorization: "Bearer wrong" }, token)).toBe(false);
-    expect(isAuthorizedMcpRequest({ authorization: `Bearer ${token} trailing` }, token)).toBe(false);
-    expect(isAuthorizedMcpRequest({ authorization: `Bearer ${token}` }, token)).toBe(true);
+    expect(isAuthorizedMcpRequest({authorization: 'Bearer wrong'}, token)).toBe(
+      false,
+    );
+    expect(
+      isAuthorizedMcpRequest(
+        {authorization: `Bearer ${token} trailing`},
+        token,
+      ),
+    ).toBe(false);
+    expect(
+      isAuthorizedMcpRequest({authorization: `Bearer ${token}`}, token),
+    ).toBe(true);
   });
 
-  test("allows requests when the user explicitly disables bearer authentication", () => {
-    expect(normalizeMcpAuthToken("   ")).toBe("");
-    expect(isAuthorizedMcpRequest({}, "")).toBe(true);
-    expect(isAuthorizedMcpRequest({ authorization: "Bearer anything" }, "")).toBe(true);
+  test('allows requests when the user explicitly disables bearer authentication', () => {
+    expect(normalizeMcpAuthToken('   ')).toBe('');
+    expect(isAuthorizedMcpRequest({}, '')).toBe(true);
+    expect(isAuthorizedMcpRequest({authorization: 'Bearer anything'}, '')).toBe(
+      true,
+    );
   });
 
-  test("generates a strong setting-safe token", () => {
+  test('generates a strong setting-safe token', () => {
     const first = createMcpAuthToken();
     const second = createMcpAuthToken();
     expect(first).toHaveLength(64);
     expect(isValidMcpAuthToken(first)).toBe(true);
     expect(first).not.toBe(second);
-    expect(isValidMcpAuthToken("short")).toBe(false);
+    expect(isValidMcpAuthToken('short')).toBe(false);
   });
-
 });

@@ -1,46 +1,43 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { clearAllValidationSnapshots } from "@/lib/validationSnapshots";
-import {
-  getVisibleProject,
-  resolveOpenProject,
-} from "@/src/blockbench/projects";
+import {afterEach, beforeEach, describe, expect, test} from 'bun:test';
+import {clearAllValidationSnapshots} from '@/lib/validationSnapshots';
+import {getVisibleProject, resolveOpenProject} from '@/src/blockbench/projects';
 import {
   isProjectReadOnly,
   setProjectReadOnly,
-} from "@/src/features/readOnly/service";
+} from '@/src/features/readOnly/service';
 import {
   blockProtectedProjectSave,
   isProtectedViewOnlyEdit,
   refreshProjectProtection,
   setupProjectProtection,
   teardownProjectProtection,
-} from "@/lib/projectProtection";
+} from '@/lib/projectProtection';
 
 const originalGlobals = new Map<string, unknown>();
 const keys = [
-  "ModelProject",
-  "Project",
-  "Blockbench",
-  "BarItems",
-  "Preview",
-  "OutlinerElement",
-  "Group",
-  "Transformer",
-  "Toolbox",
-  "Modes",
-  "tl",
-  "Outliner",
-  "OutlinerNode",
-  "Canvas",
-  "Animation",
-  "AnimationController",
-  "Timeline",
-  "UVEditor",
-  "updateSelection",
-  "updateNslideValues",
-  "localStorage",
-  "document",
-  "Prop",
+  'ModelProject',
+  'Project',
+  'Blockbench',
+  'BarItems',
+  'Preview',
+  'OutlinerElement',
+  'Group',
+  'Transformer',
+  'Toolbox',
+  'Modes',
+  'tl',
+  'Outliner',
+  'OutlinerNode',
+  'Canvas',
+  'Animation',
+  'AnimationController',
+  'Timeline',
+  'UVEditor',
+  'updateSelection',
+  'updateNslideValues',
+  'localStorage',
+  'document',
+  'Prop',
 ];
 
 function project(uuid: string, selected = false) {
@@ -49,9 +46,9 @@ function project(uuid: string, selected = false) {
     name: uuid,
     selected,
     saved: true,
-    save_path: "",
-    export_path: "",
-    format: { id: "free" },
+    save_path: '',
+    export_path: '',
+    format: {id: 'free'},
     elements: [],
     groups: [],
     textures: [],
@@ -61,7 +58,7 @@ function project(uuid: string, selected = false) {
     outliner: [],
     nodes_3d: {},
     model_3d: {},
-    undo: { history: [], index: 0 },
+    undo: {history: [], index: 0},
   } as unknown as ModelProject;
 }
 
@@ -80,21 +77,21 @@ afterEach(() => {
   originalGlobals.clear();
 });
 
-describe("visible project context", () => {
-  test("resolves one open project consistently and rejects ambiguous names", () => {
-    const first = project("first");
-    const second = project("second");
-    first.name = second.name = "duplicate";
-    (globalThis as any).ModelProject = { all: [first, second] };
+describe('visible project context', () => {
+  test('resolves one open project consistently and rejects ambiguous names', () => {
+    const first = project('first');
+    const second = project('second');
+    first.name = second.name = 'duplicate';
+    (globalThis as any).ModelProject = {all: [first, second]};
 
-    expect(resolveOpenProject("first")).toBe(first);
-    expect(() => resolveOpenProject("duplicate")).toThrow(/ambiguous/i);
+    expect(resolveOpenProject('first')).toBe(first);
+    expect(() => resolveOpenProject('duplicate')).toThrow(/ambiguous/i);
   });
 
-  test("uses the visible tab", () => {
-    const visible = project("visible", true);
-    const other = project("other");
-    (globalThis as any).ModelProject = { all: [visible, other] };
+  test('uses the visible tab', () => {
+    const visible = project('visible', true);
+    const other = project('other');
+    (globalThis as any).ModelProject = {all: [visible, other]};
     (globalThis as any).Blockbench = {
       Project: visible,
       Format: visible.format,
@@ -105,32 +102,40 @@ describe("visible project context", () => {
   });
 });
 
-describe("project read-only lock", () => {
-  test("allows native visibility toggles but not model edits", () => {
-    expect(isProtectedViewOnlyEdit({ message: "Toggle visibility" })).toBe(true);
-    expect(isProtectedViewOnlyEdit({ message: "Toggle visibility property" })).toBe(true);
-    expect(isProtectedViewOnlyEdit({ message: "Toggle collection visibility" })).toBe(true);
-    expect(isProtectedViewOnlyEdit({
-      message: "Toggle visibility on everything except selection",
-    })).toBe(true);
-    expect(isProtectedViewOnlyEdit({ message: "Toggle locked" })).toBe(false);
-    expect(isProtectedViewOnlyEdit({ message: "Toggle locked property" })).toBe(false);
-    expect(isProtectedViewOnlyEdit({ message: "Move elements" })).toBe(false);
+describe('project read-only lock', () => {
+  test('allows native visibility toggles but not model edits', () => {
+    expect(isProtectedViewOnlyEdit({message: 'Toggle visibility'})).toBe(true);
+    expect(
+      isProtectedViewOnlyEdit({message: 'Toggle visibility property'}),
+    ).toBe(true);
+    expect(
+      isProtectedViewOnlyEdit({message: 'Toggle collection visibility'}),
+    ).toBe(true);
+    expect(
+      isProtectedViewOnlyEdit({
+        message: 'Toggle visibility on everything except selection',
+      }),
+    ).toBe(true);
+    expect(isProtectedViewOnlyEdit({message: 'Toggle locked'})).toBe(false);
+    expect(isProtectedViewOnlyEdit({message: 'Toggle locked property'})).toBe(
+      false,
+    );
+    expect(isProtectedViewOnlyEdit({message: 'Move elements'})).toBe(false);
     expect(isProtectedViewOnlyEdit(undefined)).toBe(false);
   });
 
-  test("locks user editing and MCP editing while restoring pre-existing node locks", () => {
+  test('locks user editing and MCP editing while restoring pre-existing node locks', () => {
     const values = new Map<string, string>();
     (globalThis as any).localStorage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
     };
-    const unlocked = { locked: false };
-    const alreadyLocked = { locked: true };
-    const target = project("read-only");
+    const unlocked = {locked: false};
+    const alreadyLocked = {locked: true};
+    const target = project('read-only');
     (target as any).elements = [unlocked];
     (target as any).groups = [alreadyLocked];
-    (globalThis as any).ModelProject = { all: [target] };
+    (globalThis as any).ModelProject = {all: [target]};
     (globalThis as any).Project = 0;
 
     setProjectReadOnly(target, true);
@@ -145,7 +150,7 @@ describe("project read-only lock", () => {
     expect(alreadyLocked.locked).toBe(true);
   });
 
-  test("keeps protected selections visible without attaching the transformer", () => {
+  test('keeps protected selections visible without attaching the transformer', () => {
     const values = new Map<string, string>();
     (globalThis as any).localStorage = {
       getItem: (key: string) => values.get(key) ?? null,
@@ -156,14 +161,17 @@ describe("project read-only lock", () => {
     class FakeElement {
       locked = false;
       selected = false;
+
       select() {
         if (this.locked) return false;
         this.selected = true;
         return this;
       }
+
       clickSelect() {
         return this.select();
       }
+
       showInOutliner() {
         revealCount++;
       }
@@ -171,16 +179,19 @@ describe("project read-only lock", () => {
     class FakeGroup {
       locked = false;
       selected = false;
+
       select() {
         if (this.locked) return this;
         this.selected = true;
         (globalThis as any).updateSelection();
         return this;
       }
+
       clickSelect() {
         if (this.locked) return this;
         return this.select();
       }
+
       multiSelect() {
         if (this.locked) return this;
         this.selected = true;
@@ -189,7 +200,7 @@ describe("project read-only lock", () => {
     }
     const element = new FakeElement();
     const group = new FakeGroup();
-    const target = project("selectable-read-only", true);
+    const target = project('selectable-read-only', true);
     (target as any).elements = [element];
     (target as any).groups = [group];
     const transformer = {
@@ -202,12 +213,13 @@ describe("project read-only lock", () => {
       },
     };
     class FakePreview {
-      selection: { click_target?: { element: FakeElement } } = {};
-      click(_event?: { type: string; button: number }) {
+      selection: {click_target?: {element: FakeElement}} = {};
+
+      click(_event?: {type: string; button: number}) {
         lockedDuringClick = element.locked;
         if (element.locked) return false;
         element.selected = true;
-        this.selection.click_target = { element };
+        this.selection.click_target = {element};
         (globalThis as any).updateSelection();
         return true;
       }
@@ -215,16 +227,16 @@ describe("project read-only lock", () => {
 
     const listeners = new Map<string, Set<(data: any) => void>>();
     (globalThis as any).Project = target;
-    (globalThis as any).ModelProject = { all: [target] };
+    (globalThis as any).ModelProject = {all: [target]};
     (globalThis as any).BarItems = {};
     (globalThis as any).Preview = FakePreview;
     (globalThis as any).OutlinerElement = FakeElement;
     (globalThis as any).Group = FakeGroup;
     (globalThis as any).Transformer = transformer;
     (globalThis as any).Toolbox = {
-      selected: { id: "move_tool", selectElements: true, paintTool: false },
+      selected: {id: 'move_tool', selectElements: true, paintTool: false},
     };
-    (globalThis as any).Modes = { selected: { selectElements: true } };
+    (globalThis as any).Modes = {selected: {selectElements: true}};
     (globalThis as any).updateSelection = () => {
       if (element.locked) element.selected = false;
       if (group.locked) group.selected = false;
@@ -245,7 +257,7 @@ describe("project read-only lock", () => {
     setupProjectProtection();
     try {
       const preview = new FakePreview();
-      preview.click({ type: "pointerdown", button: 0 });
+      preview.click({type: 'pointerdown', button: 0});
       expect(lockedDuringClick).toBe(false);
       expect(element.locked).toBe(true);
       expect(element.selected).toBe(true);
@@ -254,7 +266,7 @@ describe("project read-only lock", () => {
 
       (globalThis as any).Toolbox.selected.paintTool = true;
       element.selected = false;
-      preview.click({ type: "pointerdown", button: 0 });
+      preview.click({type: 'pointerdown', button: 0});
       expect(lockedDuringClick).toBe(true);
       expect(element.locked).toBe(true);
       expect(element.selected).toBe(false);
@@ -274,23 +286,26 @@ describe("project read-only lock", () => {
     }
   });
 
-  test("blocks every native project save action while protected", () => {
+  test('blocks every native project save action while protected', () => {
     const values = new Map<string, string>();
     (globalThis as any).localStorage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
     };
-    const target = project("protected-save", true);
+    const target = project('protected-save', true);
     const messages: string[] = [];
     const blockbenchListeners = new Map<string, Set<(data: any) => void>>();
     class FakeAction {
       listeners = new Set<(data: any) => void>();
+
       on(event: string, callback: (data: any) => void) {
-        if (event === "use") this.listeners.add(callback);
+        if (event === 'use') this.listeners.add(callback);
       }
+
       removeListener(event: string, callback: (data: any) => void) {
-        if (event === "use") this.listeners.delete(callback);
+        if (event === 'use') this.listeners.delete(callback);
       }
+
       use(): unknown {
         let result: unknown;
         for (const listener of this.listeners) result = listener({}) ?? result;
@@ -304,7 +319,7 @@ describe("project read-only lock", () => {
       export_over: new FakeAction(),
     };
     (globalThis as any).Project = target;
-    (globalThis as any).ModelProject = { all: [target] };
+    (globalThis as any).ModelProject = {all: [target]};
     (globalThis as any).BarItems = actions;
     (globalThis as any).Preview = class {
       click() {
@@ -316,7 +331,9 @@ describe("project read-only lock", () => {
     };
     (globalThis as any).Group = class {
       select() {}
+
       clickSelect() {}
+
       multiSelect() {}
     };
     (globalThis as any).Transformer = {
@@ -342,15 +359,20 @@ describe("project read-only lock", () => {
     setupProjectProtection();
     try {
       expect(blockProtectedProjectSave()).toBe(false);
-      for (const action of Object.values(actions)) expect(action.use()).toBe(false);
-      expect(messages.every((message) => message === "mcp.project.save_blocked")).toBe(true);
+      for (const action of Object.values(actions))
+        expect(action.use()).toBe(false);
+      expect(
+        messages.every(message => message === 'mcp.project.save_blocked'),
+      ).toBe(true);
 
       setProjectReadOnly(target, false);
       expect(blockProtectedProjectSave()).toBeUndefined();
-      for (const action of Object.values(actions)) expect(action.use()).toBeUndefined();
+      for (const action of Object.values(actions))
+        expect(action.use()).toBeUndefined();
     } finally {
       teardownProjectProtection();
     }
-    for (const action of Object.values(actions)) expect(action.listeners.size).toBe(0);
+    for (const action of Object.values(actions))
+      expect(action.listeners.size).toBe(0);
   });
 });

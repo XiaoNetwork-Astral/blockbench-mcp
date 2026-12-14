@@ -1,4 +1,4 @@
-export type TextureApplyMode = "all" | "blank" | "none";
+export type TextureApplyMode = 'all' | 'blank' | 'none';
 
 export interface FaceTextureTarget {
   texture?: string | false | null;
@@ -33,9 +33,9 @@ export function applyTextureToResolvedFaces(
   textureUuid: string,
   mode: TextureApplyMode,
   selectedFaces: ReadonlyMap<FaceTextureElementTarget, ReadonlySet<string>>,
-  validTextureUuids: ReadonlySet<string>
+  validTextureUuids: ReadonlySet<string>,
 ): ScopedTextureApplyResult {
-  const perElement: ScopedTextureApplyResult["per_element"] = [];
+  const perElement: ScopedTextureApplyResult['per_element'] = [];
   let matchedFaces = 0;
   let changedFaces = 0;
   for (const element of targetElements) {
@@ -45,11 +45,13 @@ export function applyTextureToResolvedFaces(
 
     for (const [faceKey, face] of Object.entries(element.faces)) {
       const previous = face.texture;
-      const isBlank = previous !== null &&
-        (typeof previous !== "string" || !validTextureUuids.has(previous));
-      const shouldApply = mode === "all" ||
-        (mode === "blank" && isBlank) ||
-        (mode === "none" && (element.box_uv === true || selected.has(faceKey)));
+      const isBlank =
+        previous !== null &&
+        (typeof previous !== 'string' || !validTextureUuids.has(previous));
+      const shouldApply =
+        mode === 'all' ||
+        (mode === 'blank' && isBlank) ||
+        (mode === 'none' && (element.box_uv === true || selected.has(faceKey)));
 
       if (!shouldApply) continue;
       matched.push(faceKey);

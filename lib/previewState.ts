@@ -29,21 +29,21 @@ interface PreviewBoneLike {
 function isPreviewBone(value: unknown): value is PreviewBoneLike {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      "uuid" in value &&
-      typeof (value as { uuid?: unknown }).uuid === "string"
+    typeof value === 'object' &&
+    'uuid' in value &&
+    typeof (value as {uuid?: unknown}).uuid === 'string',
   );
 }
 
 export function resolvePreviewBoneVisibility(
   bones: readonly PreviewBoneLike[],
-  state: McpPreviewVisibilityState
+  state: McpPreviewVisibilityState,
 ): Map<string, boolean> {
   const hidden = new Set(state.hiddenBoneIds);
   const shown = new Set(state.shownBoneIds);
   const isolated = new Set(state.isolatedBoneIds);
   const hierarchy = new Set<string>();
-  const byId = new Map(bones.map((bone) => [bone.uuid, bone]));
+  const byId = new Map(bones.map(bone => [bone.uuid, bone]));
 
   for (const id of isolated) {
     let current = byId.get(id);
@@ -75,18 +75,24 @@ export function resolvePreviewBoneVisibility(
 }
 
 /** Project-local nodes accepted by capture preview visibility controls. */
-export function previewNodesForProject(project: ModelProject): PreviewBoneLike[] {
+export function previewNodesForProject(
+  project: ModelProject,
+): PreviewBoneLike[] {
   const groups = project.groups as PreviewBoneLike[];
   const rigNodes = (project.elements as PreviewBoneLike[]).filter(
-    (node) => node.type === "armature" || node.type === "armature_bone"
+    node => node.type === 'armature' || node.type === 'armature_bone',
   );
-  return [...new Map([...groups, ...rigNodes].map((node) => [node.uuid, node])).values()];
+  return [
+    ...new Map(
+      [...groups, ...rigNodes].map(node => [node.uuid, node]),
+    ).values(),
+  ];
 }
 
 export function applyPreviewVisibilityToClone(
   project: ModelProject,
   sourceToClone: ReadonlyMap<THREE.Object3D, THREE.Object3D>,
-  state?: McpPreviewVisibilityState
+  state?: McpPreviewVisibilityState,
 ): number {
   if (!state) return 0;
 
@@ -94,7 +100,8 @@ export function applyPreviewVisibilityToClone(
   const visibility = resolvePreviewBoneVisibility(bones, state);
   let updated = 0;
   for (const bone of bones) {
-    const sourceMesh = (bone.scene_object ?? bone.mesh) as THREE.Object3D | undefined;
+    const sourceMesh = (bone.scene_object ?? bone.mesh) as
+      THREE.Object3D | undefined;
     if (!sourceMesh) continue;
     const clone = sourceToClone.get(sourceMesh);
     const visible = visibility.get(bone.uuid);

@@ -1,4 +1,4 @@
-import { lexMolang } from "@/lib/molang/lexer";
+import {lexMolang} from '@/lib/molang/lexer';
 import type {
   MolangBinaryExpression,
   MolangDiagnostic,
@@ -7,35 +7,38 @@ import type {
   MolangProgram,
   MolangToken,
   MolangTokenKind,
-} from "@/lib/molang/types";
+} from '@/lib/molang/types';
 
 const BINARY_PRECEDENCE: Partial<Record<MolangTokenKind, number>> = {
-  "=": 1,
-  "??": 1200,
-  "||": 1600,
-  "&&": 1800,
-  "==": 2000,
-  "!=": 2000,
-  "<": 2200,
-  "<=": 2200,
-  ">": 2200,
-  ">=": 2200,
-  "+": 2400,
-  "-": 2400,
-  "*": 2600,
-  "/": 2600,
-  "->": 3000,
+  '=': 1,
+  '??': 1200,
+  '||': 1600,
+  '&&': 1800,
+  '==': 2000,
+  '!=': 2000,
+  '<': 2200,
+  '<=': 2200,
+  '>': 2200,
+  '>=': 2200,
+  '+': 2400,
+  '-': 2400,
+  '*': 2600,
+  '/': 2600,
+  '->': 3000,
 };
 
 const CONDITIONAL_PRECEDENCE = 1400;
 const UNARY_PRECEDENCE = 2800;
 
 function canBeCalled(expression: MolangExpression): boolean {
-  return expression.type === "Identifier"
-    || expression.type === "MemberExpression"
-    || expression.type === "IndexExpression"
-    || expression.type === "CallExpression";
+  return (
+    expression.type === 'Identifier' ||
+    expression.type === 'MemberExpression' ||
+    expression.type === 'IndexExpression' ||
+    expression.type === 'CallExpression'
+  );
 }
+
 class Parser {
   private index = 0;
   readonly diagnostics: MolangDiagnostic[] = [];
@@ -52,7 +55,7 @@ class Parser {
 
   private advance(): MolangToken {
     const current = this.current();
-    if (current.kind !== "eof") this.index++;
+    if (current.kind !== 'eof') this.index++;
     return current;
   }
 
@@ -65,7 +68,7 @@ class Parser {
   private error(token: MolangToken, code: string, message: string): void {
     this.diagnostics.push({
       code,
-      severity: "error",
+      severity: 'error',
       message,
       range: {
         start: token.start,
@@ -73,31 +76,31 @@ class Parser {
         line: token.line,
         column: token.column,
       },
-      source: "parser",
+      source: 'parser',
     });
   }
 
   private expect(kind: MolangTokenKind, message: string): MolangToken | null {
     if (this.current().kind === kind) return this.advance();
-    this.error(this.current(), "MOLANG_EXPECTED_TOKEN", message);
+    this.error(this.current(), 'MOLANG_EXPECTED_TOKEN', message);
     return null;
   }
 
   parseProgram(): MolangProgram {
     const body: MolangExpression[] = [];
-    while (this.current().kind !== "eof") {
-      if (this.match(";")) continue;
+    while (this.current().kind !== 'eof') {
+      if (this.match(';')) continue;
       const startIndex = this.index;
       const expression = this.parseExpression(0);
       if (expression) body.push(expression);
 
-      if (this.current().kind === ";") {
+      if (this.current().kind === ';') {
         this.advance();
-      } else if (this.current().kind !== "eof") {
+      } else if (this.current().kind !== 'eof') {
         this.error(
           this.current(),
-          "MOLANG_MISSING_SEMICOLON",
-          `Expected a semicolon before '${this.current().raw || "end of expression"}'.`
+          'MOLANG_MISSING_SEMICOLON',
+          `Expected a semicolon before '${this.current().raw || 'end of expression'}'.`,
         );
         this.synchronize();
       }
@@ -107,7 +110,7 @@ class Parser {
     const first = body[0];
     const end = body[body.length - 1]?.end ?? 0;
     return {
-      type: "Program",
+      type: 'Program',
       body,
       start: first?.start ?? 0,
       end,
@@ -117,10 +120,14 @@ class Parser {
   }
 
   private synchronize(): void {
-    while (this.current().kind !== "eof" && this.current().kind !== ";" && this.current().kind !== "}") {
+    while (
+      this.current().kind !== 'eof' &&
+      this.current().kind !== ';' &&
+      this.current().kind !== '}'
+    ) {
       this.advance();
     }
-    if (this.current().kind === ";") this.advance();
+    if (this.current().kind === ';') this.advance();
   }
 
   private parseExpression(minimumPrecedence: number): MolangExpression | null {
@@ -131,15 +138,15 @@ class Parser {
     while (true) {
       const current = this.current();
 
-      if (current.kind === "?" && CONDITIONAL_PRECEDENCE > minimumPrecedence) {
+      if (current.kind === '?' && CONDITIONAL_PRECEDENCE > minimumPrecedence) {
         this.advance();
         const consequent = this.parseExpression(CONDITIONAL_PRECEDENCE);
         if (!consequent) return left;
-        if (this.match(":")) {
+        if (this.match(':')) {
           const alternate = this.parseExpression(CONDITIONAL_PRECEDENCE - 1);
           if (!alternate) return left;
           left = {
-            type: "ConditionalExpression",
+            type: 'ConditionalExpression',
             test: left,
             consequent,
             alternate,
@@ -150,8 +157,8 @@ class Parser {
           };
         } else {
           left = {
-            type: "BinaryExpression",
-            operator: "?",
+            type: 'BinaryExpression',
+            operator: '?',
             left,
             right: consequent,
             start: left.start,
@@ -166,9 +173,9 @@ class Parser {
       let operator = current.kind;
       let precedence = BINARY_PRECEDENCE[operator];
       let implicitMultiplication = false;
-      if (operator === "(" && !canBeCalled(left)) {
-        operator = "*";
-        precedence = BINARY_PRECEDENCE["*"];
+      if (operator === '(' && !canBeCalled(left)) {
+        operator = '*';
+        precedence = BINARY_PRECEDENCE['*'];
         implicitMultiplication = true;
       }
       if (precedence === undefined || precedence <= minimumPrecedence) break;
@@ -176,12 +183,16 @@ class Parser {
       if (!implicitMultiplication) this.advance();
       const right = this.parseExpression(precedence);
       if (!right) {
-        this.error(current, "MOLANG_MISSING_OPERAND", `Expected an expression after '${current.raw}'.`);
+        this.error(
+          current,
+          'MOLANG_MISSING_OPERAND',
+          `Expected an expression after '${current.raw}'.`,
+        );
         break;
       }
       left = {
-        type: "BinaryExpression",
-        operator: operator as MolangBinaryExpression["operator"],
+        type: 'BinaryExpression',
+        operator: operator as MolangBinaryExpression['operator'],
         left,
         right,
         start: left.start,
@@ -197,57 +208,63 @@ class Parser {
   private parsePrefix(): MolangExpression | null {
     const current = this.advance();
     switch (current.kind) {
-      case "number":
+      case 'number':
         return {
-          type: "NumberLiteral",
-          value: typeof current.value === "number" ? current.value : 0,
+          type: 'NumberLiteral',
+          value: typeof current.value === 'number' ? current.value : 0,
           raw: current.raw,
           start: current.start,
           end: current.end,
           line: current.line,
           column: current.column,
         };
-      case "string":
+      case 'string':
         return {
-          type: "StringLiteral",
-          value: String(current.value ?? ""),
+          type: 'StringLiteral',
+          value: String(current.value ?? ''),
           raw: current.raw,
           start: current.start,
           end: current.end,
           line: current.line,
           column: current.column,
         };
-      case "true":
-      case "false":
+      case 'true':
+      case 'false':
         return {
-          type: "NumberLiteral",
-          value: current.kind === "true" ? 1 : 0,
+          type: 'NumberLiteral',
+          value: current.kind === 'true' ? 1 : 0,
           raw: current.raw,
           start: current.start,
           end: current.end,
           line: current.line,
           column: current.column,
         };
-      case "identifier":
+      case 'identifier':
         return {
-          type: "Identifier",
+          type: 'Identifier',
           name: String(current.value),
           start: current.start,
           end: current.end,
           line: current.line,
           column: current.column,
         };
-      case "+":
-      case "-":
-      case "!":
-      case "return": {
-        const argument = this.parseExpression(current.kind === "return" ? -1 : UNARY_PRECEDENCE);
+      case '+':
+      case '-':
+      case '!':
+      case 'return': {
+        const argument = this.parseExpression(
+          current.kind === 'return' ? -1 : UNARY_PRECEDENCE,
+        );
         if (!argument) {
-          this.error(current, "MOLANG_MISSING_UNARY_OPERAND", `Expected an expression after '${current.raw}'.`);
+          this.error(
+            current,
+            'MOLANG_MISSING_UNARY_OPERAND',
+            `Expected an expression after '${current.raw}'.`,
+          );
           return null;
         }
         return {
-          type: "UnaryExpression",
+          type: 'UnaryExpression',
           operator: current.kind,
           argument,
           start: current.start,
@@ -256,49 +273,67 @@ class Parser {
           column: current.column,
         };
       }
-      case "break":
-      case "continue":
+      case 'break':
+      case 'continue':
         return {
-          type: "StatementExpression",
+          type: 'StatementExpression',
           statement: current.kind,
           start: current.start,
           end: current.end,
           line: current.line,
           column: current.column,
         };
-      case "(": {
+      case '(': {
         const expression = this.parseExpression(0);
-        const close = this.expect(")", "Expected ')' to close the parenthesized expression.");
+        const close = this.expect(
+          ')',
+          "Expected ')' to close the parenthesized expression.",
+        );
         if (expression && close) expression.end = close.end;
         return expression;
       }
-      case "{":
+      case '{':
         return this.parseScope(current);
-      case "error":
-        this.error(current, "MOLANG_INVALID_TOKEN", String(current.value ?? "Invalid token."));
+      case 'error':
+        this.error(
+          current,
+          'MOLANG_INVALID_TOKEN',
+          String(current.value ?? 'Invalid token.'),
+        );
         return null;
       default:
-        this.error(current, "MOLANG_EXPECTED_EXPRESSION", `Expected an expression, found '${current.raw || "end"}'.`);
+        this.error(
+          current,
+          'MOLANG_EXPECTED_EXPRESSION',
+          `Expected an expression, found '${current.raw || 'end'}'.`,
+        );
         return null;
     }
   }
 
   private parseScope(open: MolangToken): MolangExpression {
     const body: MolangExpression[] = [];
-    while (this.current().kind !== "}" && this.current().kind !== "eof") {
-      if (this.match(";")) continue;
+    while (this.current().kind !== '}' && this.current().kind !== 'eof') {
+      if (this.match(';')) continue;
       const expression = this.parseExpression(0);
       if (expression) body.push(expression);
-      if (this.current().kind === ";") {
+      if (this.current().kind === ';') {
         this.advance();
-      } else if (this.current().kind !== "}") {
-        this.error(this.current(), "MOLANG_MISSING_SEMICOLON", "Expected ';' between scope expressions.");
+      } else if (this.current().kind !== '}') {
+        this.error(
+          this.current(),
+          'MOLANG_MISSING_SEMICOLON',
+          "Expected ';' between scope expressions.",
+        );
         this.synchronize();
       }
     }
-    const close = this.expect("}", "Expected '}' to close the execution scope.");
+    const close = this.expect(
+      '}',
+      "Expected '}' to close the execution scope.",
+    );
     return {
-      type: "ScopeExpression",
+      type: 'ScopeExpression',
       body,
       start: open.start,
       end: close?.end ?? this.previous().end,
@@ -310,11 +345,14 @@ class Parser {
   private parsePostfix(initial: MolangExpression): MolangExpression {
     let expression = initial;
     while (true) {
-      if (this.match(".")) {
-        const property = this.expect("identifier", "Expected a field name after '.'.");
+      if (this.match('.')) {
+        const property = this.expect(
+          'identifier',
+          "Expected a field name after '.'.",
+        );
         if (!property) break;
         expression = {
-          type: "MemberExpression",
+          type: 'MemberExpression',
           object: expression,
           property: String(property.value),
           start: expression.start,
@@ -324,12 +362,12 @@ class Parser {
         };
         continue;
       }
-      if (this.match("[")) {
+      if (this.match('[')) {
         const index = this.parseExpression(0);
-        const close = this.expect("]", "Expected ']' after an array index.");
+        const close = this.expect(']', "Expected ']' after an array index.");
         if (!index) break;
         expression = {
-          type: "IndexExpression",
+          type: 'IndexExpression',
           object: expression,
           index,
           start: expression.start,
@@ -339,19 +377,22 @@ class Parser {
         };
         continue;
       }
-      if (this.current().kind === "(" && canBeCalled(expression)) {
+      if (this.current().kind === '(' && canBeCalled(expression)) {
         this.advance();
         const args: MolangExpression[] = [];
-        if (this.current().kind !== ")") {
+        if (this.current().kind !== ')') {
           while (true) {
             const argument = this.parseExpression(0);
             if (argument) args.push(argument);
-            if (!this.match(",")) break;
+            if (!this.match(',')) break;
           }
         }
-        const close = this.expect(")", "Expected ')' after function arguments.");
+        const close = this.expect(
+          ')',
+          "Expected ')' after function arguments.",
+        );
         expression = {
-          type: "CallExpression",
+          type: 'CallExpression',
           callee: expression,
           arguments: args,
           start: expression.start,
@@ -375,7 +416,7 @@ export function parseMolang(source: string): MolangParseResult {
   return {
     source,
     tokens: lexed.tokens,
-    ast: diagnostics.some((item) => item.severity === "error") ? null : ast,
+    ast: diagnostics.some(item => item.severity === 'error') ? null : ast,
     diagnostics,
   };
 }

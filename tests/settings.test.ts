@@ -1,29 +1,29 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import path from "node:path";
-import { SETTINGS_CATEGORY_ID } from "@/lib/constants";
-import {
-  LEGACY_PLUGIN_ID,
-  LEGACY_SETTING_ID_MAP,
-} from "@/lib/brandingMigration";
+import {afterEach, describe, expect, test} from 'bun:test';
+import path from 'node:path';
+import {SETTINGS_CATEGORY_ID} from '@/lib/constants';
+import {LEGACY_PLUGIN_ID, LEGACY_SETTING_ID_MAP} from '@/lib/brandingMigration';
 import {
   reconcileSettingsDialog,
   settingsSetup,
   settingsTeardown,
-} from "@/ui/settings";
+} from '@/ui/settings';
 
 const CATEGORY_ID = SETTINGS_CATEGORY_ID;
 const originalGlobals = new Map<string, unknown>();
 
 function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name)) originalGlobals.set(name, (globalThis as any)[name]);
+  if (!originalGlobals.has(name))
+    originalGlobals.set(name, (globalThis as any)[name]);
   (globalThis as any)[name] = value;
 }
 
-function installBlockbenchSettingsMock(options: {
-  dialogReady?: boolean;
-  storedSettings?: Record<string, unknown>;
-  persistedSettings?: Record<string, unknown>;
-} = {}) {
+function installBlockbenchSettingsMock(
+  options: {
+    dialogReady?: boolean;
+    storedSettings?: Record<string, unknown>;
+    persistedSettings?: Record<string, unknown>;
+  } = {},
+) {
   const dialogReady = options.dialogReady ?? true;
   let sidebarBuilds = 0;
   let addCategoryCalls = 0;
@@ -34,9 +34,9 @@ function installBlockbenchSettingsMock(options: {
   let addedAction: FakeAction | undefined;
   let saveLocalStoragesCalls = 0;
   const messageBoxes: Record<string, unknown>[] = [];
-  const persistedSettings = { ...(options.persistedSettings ?? {}) };
+  const persistedSettings = {...(options.persistedSettings ?? {})};
 
-  let openCategory = "general";
+  let openCategory = 'general';
   const contentVue = {
     get open_category() {
       return openCategory;
@@ -45,18 +45,18 @@ function installBlockbenchSettingsMock(options: {
       openCategoryWrites += 1;
       openCategory = value;
     },
-    search_term: "",
+    search_term: '',
     $forceUpdate: () => {
       forceUpdates += 1;
     },
   };
 
   const sidebar = {
-    pages: { [CATEGORY_ID]: "Stale Blockbench page" } as Record<string, string>,
-    page: "general",
+    pages: {[CATEGORY_ID]: 'Stale Blockbench page'} as Record<string, string>,
+    page: 'general',
     onPageSwitch(page: string): unknown {
       contentVue.open_category = page;
-      contentVue.search_term = "";
+      contentVue.search_term = '';
       return undefined;
     },
     setPage(page: string) {
@@ -74,16 +74,16 @@ function installBlockbenchSettingsMock(options: {
   };
 
   const settingsApi = {
-    stored: { ...(options.storedSettings ?? {}) } as Record<string, unknown>,
+    stored: {...(options.storedSettings ?? {})} as Record<string, unknown>,
     structure: {} as Record<
       string,
-      { name: string; open: boolean; items: Record<string, FakeSetting> }
+      {name: string; open: boolean; items: Record<string, FakeSetting>}
     >,
-    dialog: dialogReady ? dialog : null as typeof dialog | null,
-    addCategory(id: string, data: { name: string; open: boolean }) {
+    dialog: dialogReady ? dialog : (null as typeof dialog | null),
+    addCategory(id: string, data: {name: string; open: boolean}) {
       addCategoryCalls += 1;
-      this.structure[id] = { ...data, items: {} };
-      if (!this.dialog) throw new Error("Settings dialog is not initialized");
+      this.structure[id] = {...data, items: {}};
+      if (!this.dialog) throw new Error('Settings dialog is not initialized');
       this.dialog.sidebar.pages[id] = data.name;
       this.dialog.sidebar.build();
     },
@@ -93,8 +93,10 @@ function installBlockbenchSettingsMock(options: {
     },
     saveLocalStorages() {
       saveLocalStoragesCalls += 1;
-      for (const [id, setting] of Object.entries(this.structure[CATEGORY_ID]?.items ?? {})) {
-        persistedSettings[id] = { value: setting.master_value };
+      for (const [id, setting] of Object.entries(
+        this.structure[CATEGORY_ID]?.items ?? {},
+      )) {
+        persistedSettings[id] = {value: setting.master_value};
       }
     },
   };
@@ -114,20 +116,22 @@ function installBlockbenchSettingsMock(options: {
         type?: string;
         value?: unknown;
         onChange?: (value: unknown) => void;
-      }
+      },
     ) {
       this.id = id;
       const stored = settingsApi.stored[id];
-      const storedValue = stored && typeof stored === "object" && "value" in stored
-        ? (stored as { value: unknown }).value
-        : undefined;
+      const storedValue =
+        stored && typeof stored === 'object' && 'value' in stored
+          ? (stored as {value: unknown}).value
+          : undefined;
       this.value = storedValue ?? options.value;
       this.master_value = this.value;
-      this.type = options.type ?? "toggle";
+      this.type = options.type ?? 'toggle';
       this.onChange = options.onChange;
       this.category = options.category;
       const category = settingsApi.structure[this.category];
-      if (!category) throw new Error(`Missing settings category: ${this.category}`);
+      if (!category)
+        throw new Error(`Missing settings category: ${this.category}`);
       category.items[id] = this;
     }
 
@@ -147,7 +151,7 @@ function installBlockbenchSettingsMock(options: {
 
     constructor(
       public readonly id: string,
-      public readonly options: Record<string, unknown>
+      public readonly options: Record<string, unknown>,
     ) {}
 
     delete() {
@@ -155,21 +159,23 @@ function installBlockbenchSettingsMock(options: {
     }
   }
 
-  replaceGlobal("Settings", settingsApi);
-  replaceGlobal("PathModule", path.win32);
-  replaceGlobal("localStorage", {
+  replaceGlobal('Settings', settingsApi);
+  replaceGlobal('PathModule', path.win32);
+  replaceGlobal('localStorage', {
     getItem(key: string) {
-      return key === "settings" ? JSON.stringify(persistedSettings) : null;
+      return key === 'settings' ? JSON.stringify(persistedSettings) : null;
     },
     setItem(key: string, value: string) {
-      if (key !== "settings") return;
+      if (key !== 'settings') return;
       const parsed = JSON.parse(value) as Record<string, unknown>;
-      Object.keys(persistedSettings).forEach((id) => delete persistedSettings[id]);
+      Object.keys(persistedSettings).forEach(
+        id => delete persistedSettings[id],
+      );
       Object.assign(persistedSettings, parsed);
     },
     removeItem() {},
   });
-  replaceGlobal("Vue", {
+  replaceGlobal('Vue', {
     set(target: Record<string, unknown>, key: string, value: unknown) {
       reactiveSets += 1;
       target[key] = value;
@@ -183,9 +189,9 @@ function installBlockbenchSettingsMock(options: {
       return Promise.resolve();
     },
   });
-  replaceGlobal("Setting", FakeSetting);
-  replaceGlobal("Action", FakeAction);
-  replaceGlobal("MenuBar", {
+  replaceGlobal('Setting', FakeSetting);
+  replaceGlobal('Action', FakeAction);
+  replaceGlobal('MenuBar', {
     menus: {
       tools: {
         addAction(action: FakeAction) {
@@ -194,14 +200,14 @@ function installBlockbenchSettingsMock(options: {
       },
     },
   });
-  replaceGlobal("Blockbench", {
+  replaceGlobal('Blockbench', {
     showMessageBox(options: Record<string, unknown>) {
       messageBoxes.push(options);
     },
     showQuickMessage() {},
   });
-  replaceGlobal("tl", (key: string, values?: unknown[]) =>
-    values?.length ? `${key}:${values.join(",")}` : key
+  replaceGlobal('tl', (key: string, values?: unknown[]) =>
+    values?.length ? `${key}:${values.join(',')}` : key,
   );
 
   return {
@@ -236,30 +242,32 @@ afterEach(() => {
   originalGlobals.clear();
 });
 
-describe("Blockbench settings integration", () => {
+describe('Blockbench settings integration', () => {
   test("uses Blockbench's label contract to attach both inline setting buttons", () => {
     installBlockbenchSettingsMock();
     let observerOptions: MutationObserverInit | undefined;
     let observerCallback: MutationCallback | undefined;
 
     class FakeElement {
-      className = "";
+      className = '';
       dataset: Record<string, string> = {};
-      id = "";
+      id = '';
       checked = false;
       disabled = false;
       hidden = false;
       tabIndex = 0;
       parent: FakeElement | undefined;
       children: FakeElement[] = [];
-      textContent = "";
-      title = "";
+      textContent = '';
+      title = '';
       private attributes = new Map<string, string>();
       private listeners = new Map<string, Set<(event: Event) => void>>();
       private extraClasses = new Set<string>();
       readonly classList = {
-        add: (...names: string[]) => names.forEach((name) => this.extraClasses.add(name)),
-        remove: (...names: string[]) => names.forEach((name) => this.extraClasses.delete(name)),
+        add: (...names: string[]) =>
+          names.forEach(name => this.extraClasses.add(name)),
+        remove: (...names: string[]) =>
+          names.forEach(name => this.extraClasses.delete(name)),
         toggle: (name: string, force?: boolean) => {
           const enabled = force ?? !this.hasClass(name);
           if (enabled) this.extraClasses.add(name);
@@ -272,7 +280,10 @@ describe("Blockbench settings integration", () => {
       constructor(readonly tagName: string) {}
 
       private hasClass(name: string): boolean {
-        return this.extraClasses.has(name) || this.className.split(/\s+/).includes(name);
+        return (
+          this.extraClasses.has(name) ||
+          this.className.split(/\s+/).includes(name)
+        );
       }
 
       appendChild(child: FakeElement): FakeElement {
@@ -289,7 +300,9 @@ describe("Blockbench settings integration", () => {
         return child;
       }
 
-      private findDescendant(predicate: (element: FakeElement) => boolean): FakeElement | null {
+      private findDescendant(
+        predicate: (element: FakeElement) => boolean,
+      ): FakeElement | null {
         for (const child of this.children) {
           if (predicate(child)) return child;
           const nested = child.findDescendant(predicate);
@@ -299,25 +312,32 @@ describe("Blockbench settings integration", () => {
       }
 
       querySelector(selector: string): FakeElement | null {
-        if (selector === "input.dark_bordered") {
+        if (selector === 'input.dark_bordered') {
           return this.findDescendant(
-            (child) => child.tagName === "input" && child.hasClass("dark_bordered")
+            child =>
+              child.tagName === 'input' && child.hasClass('dark_bordered'),
           );
         }
-        if (selector === "input.toggle_switch") {
+        if (selector === 'input.toggle_switch') {
           return this.findDescendant(
-            (child) => child.tagName === "input" && child.hasClass("toggle_switch")
+            child =>
+              child.tagName === 'input' && child.hasClass('toggle_switch'),
           );
         }
-        if (selector === ":scope > .password_toggle") {
-          return this.children.find((child) => child.hasClass("password_toggle")) ?? null;
+        if (selector === ':scope > .password_toggle') {
+          return (
+            this.children.find(child => child.hasClass('password_toggle')) ??
+            null
+          );
         }
-        if (selector === ":scope > .setting_label") {
-          return this.children.find((child) => child.hasClass("setting_label")) ?? null;
+        if (selector === ':scope > .setting_label') {
+          return (
+            this.children.find(child => child.hasClass('setting_label')) ?? null
+          );
         }
-        if (selector.startsWith(".")) {
+        if (selector.startsWith('.')) {
           const className = selector.slice(1);
-          return this.findDescendant((child) => child.hasClass(className));
+          return this.findDescendant(child => child.hasClass(className));
         }
         return null;
       }
@@ -325,7 +345,7 @@ describe("Blockbench settings integration", () => {
       closest(selector: string): FakeElement | null {
         let current: FakeElement | undefined = this;
         while (current) {
-          if (selector === "li" && current.tagName === "li") return current;
+          if (selector === 'li' && current.tagName === 'li') return current;
           current = current.parent;
         }
         return null;
@@ -333,8 +353,8 @@ describe("Blockbench settings integration", () => {
 
       setAttribute(name: string, value: string): void {
         this.attributes.set(name, value);
-        if (name === "id") this.id = value;
-        if (name === "tabindex") this.tabIndex = Number(value);
+        if (name === 'id') this.id = value;
+        if (name === 'tabindex') this.tabIndex = Number(value);
       }
 
       getAttribute(name: string): string | null {
@@ -343,7 +363,7 @@ describe("Blockbench settings integration", () => {
 
       removeAttribute(name: string): void {
         this.attributes.delete(name);
-        if (name === "id") this.id = "";
+        if (name === 'id') this.id = '';
       }
 
       addEventListener(type: string, listener: (event: Event) => void): void {
@@ -352,7 +372,10 @@ describe("Blockbench settings integration", () => {
         this.listeners.set(type, listeners);
       }
 
-      removeEventListener(type: string, listener: (event: Event) => void): void {
+      removeEventListener(
+        type: string,
+        listener: (event: Event) => void,
+      ): void {
         this.listeners.get(type)?.delete(listener);
       }
 
@@ -362,7 +385,7 @@ describe("Blockbench settings integration", () => {
           preventDefault() {},
           stopPropagation() {},
         } as unknown as Event;
-        this.listeners.get(type)?.forEach((listener) => listener(event));
+        this.listeners.get(type)?.forEach(listener => listener(event));
       }
 
       remove(): void {
@@ -373,97 +396,114 @@ describe("Blockbench settings integration", () => {
       }
     }
 
-    function createSettingRow(options: { password?: boolean; toggle?: boolean } = {}) {
-      const row = new FakeElement("li");
-      const settingLabel = new FakeElement("div");
-      settingLabel.className = "setting_label";
-      const label = new FakeElement("label");
-      const input = new FakeElement("input");
+    function createSettingRow(
+      options: {password?: boolean; toggle?: boolean} = {},
+    ) {
+      const row = new FakeElement('li');
+      const settingLabel = new FakeElement('div');
+      settingLabel.className = 'setting_label';
+      const label = new FakeElement('label');
+      const input = new FakeElement('input');
       settingLabel.appendChild(label);
       if (options.toggle) {
-        const settingElement = new FakeElement("div");
-        settingElement.className = "setting_element";
-        input.className = "toggle_switch";
+        const settingElement = new FakeElement('div');
+        settingElement.className = 'setting_element';
+        input.className = 'toggle_switch';
         input.checked = true;
         settingElement.appendChild(input);
         row.appendChild(settingElement);
         row.appendChild(settingLabel);
       } else {
-        input.className = "dark_bordered";
+        input.className = 'dark_bordered';
         row.appendChild(settingLabel);
         row.appendChild(input);
       }
-      const visibility = options.password ? new FakeElement("div") : undefined;
+      const visibility = options.password ? new FakeElement('div') : undefined;
       if (visibility) {
-        visibility.className = "password_toggle";
+        visibility.className = 'password_toggle';
         row.appendChild(visibility);
       }
-      return { row, settingLabel, label, input, visibility };
+      return {row, settingLabel, label, input, visibility};
     }
 
     const directory = createSettingRow();
-    const auth = createSettingRow({ toggle: true });
-    const token = createSettingRow({ password: true });
+    const auth = createSettingRow({toggle: true});
+    const token = createSettingRow({password: true});
     const labels = new Map([
-      ["blockbench_mcp_plugin_workspace", directory.label],
-      ["blockbench_mcp_auth_enabled", auth.label],
-      ["blockbench_mcp_auth_token", token.label],
+      ['blockbench_mcp_plugin_workspace', directory.label],
+      ['blockbench_mcp_auth_enabled', auth.label],
+      ['blockbench_mcp_auth_token', token.label],
     ]);
-    replaceGlobal("document", {
-      body: new FakeElement("body"),
+    replaceGlobal('document', {
+      body: new FakeElement('body'),
       createElement: (tagName: string) => new FakeElement(tagName),
       querySelector(selector: string) {
         const id = selector.match(/label\[for="setting_([^"]+)"\]/)?.[1];
-        return id ? labels.get(id) ?? null : null;
+        return id ? (labels.get(id) ?? null) : null;
       },
       querySelectorAll: () => [],
     });
-    replaceGlobal("MutationObserver", class FakeMutationObserver {
-      constructor(callback: MutationCallback) {
-        observerCallback = callback;
-      }
+    replaceGlobal(
+      'MutationObserver',
+      class FakeMutationObserver {
+        constructor(callback: MutationCallback) {
+          observerCallback = callback;
+        }
 
-      observe(_target: Node, options: MutationObserverInit): void {
-        observerOptions = options;
-      }
+        observe(_target: Node, options: MutationObserverInit): void {
+          observerOptions = options;
+        }
 
-      disconnect(): void {}
-    });
+        disconnect(): void {}
+      },
+    );
 
     settingsSetup();
 
-    expect(directory.input.id).toBe("setting_blockbench_mcp_plugin_workspace");
-    expect(directory.row.querySelector(".blockbench-mcp-workspace-browse")).not.toBeNull();
-    expect(token.input.id).toBe("setting_blockbench_mcp_auth_token");
-    const regenerate = token.row.querySelector(".blockbench-mcp-token-regenerate");
+    expect(directory.input.id).toBe('setting_blockbench_mcp_plugin_workspace');
+    expect(
+      directory.row.querySelector('.blockbench-mcp-workspace-browse'),
+    ).not.toBeNull();
+    expect(token.input.id).toBe('setting_blockbench_mcp_auth_token');
+    const regenerate = token.row.querySelector(
+      '.blockbench-mcp-token-regenerate',
+    );
     expect(regenerate).not.toBeNull();
     expect(token.row.children.indexOf(regenerate!)).toBeLessThan(
-      token.row.children.indexOf(token.visibility!)
+      token.row.children.indexOf(token.visibility!),
     );
-    const warning = auth.settingLabel.querySelector(".blockbench-mcp-auth-inline-warning");
+    const warning = auth.settingLabel.querySelector(
+      '.blockbench-mcp-auth-inline-warning',
+    );
     expect(warning).not.toBeNull();
-    expect(warning!.textContent).toBe("mcp.settings.auth_disabled_inline_warning");
+    expect(warning!.textContent).toBe(
+      'mcp.settings.auth_disabled_inline_warning',
+    );
     expect(warning!.hidden).toBe(true);
     expect(token.input.disabled).toBe(false);
 
     auth.input.checked = false;
-    auth.input.dispatch("change");
+    auth.input.dispatch('change');
     expect(warning!.hidden).toBe(false);
-    expect(token.row.classList.contains("blockbench-mcp-setting-disabled")).toBe(true);
-    expect(token.row.getAttribute("aria-disabled")).toBe("true");
+    expect(
+      token.row.classList.contains('blockbench-mcp-setting-disabled'),
+    ).toBe(true);
+    expect(token.row.getAttribute('aria-disabled')).toBe('true');
     expect(token.input.disabled).toBe(true);
-    expect(regenerate!.getAttribute("aria-disabled")).toBe("true");
+    expect(regenerate!.getAttribute('aria-disabled')).toBe('true');
     expect(regenerate!.tabIndex).toBe(-1);
 
     auth.input.checked = true;
-    auth.input.dispatch("change");
+    auth.input.dispatch('change');
     expect(warning!.hidden).toBe(true);
-    expect(token.row.classList.contains("blockbench-mcp-setting-disabled")).toBe(false);
-    expect(token.row.getAttribute("aria-disabled")).toBeNull();
+    expect(
+      token.row.classList.contains('blockbench-mcp-setting-disabled'),
+    ).toBe(false);
+    expect(token.row.getAttribute('aria-disabled')).toBeNull();
     expect(token.input.disabled).toBe(false);
-    expect(regenerate!.getAttribute("aria-disabled")).toBeNull();
+    expect(regenerate!.getAttribute('aria-disabled')).toBeNull();
     expect(regenerate!.tabIndex).toBe(0);
-    expect(observerOptions).toEqual({ childList: true, subtree: true });
+    expect(observerOptions).toEqual({childList: true, subtree: true});
 
     const directoryChildCount = directory.row.children.length;
     const authLabelChildCount = auth.settingLabel.children.length;
@@ -474,7 +514,7 @@ describe("Blockbench settings integration", () => {
     expect(token.row.children).toHaveLength(tokenChildCount);
   });
 
-  test("repairs a stale category, registers settings, and removes both category entries", () => {
+  test('repairs a stale category, registers settings, and removes both category entries', () => {
     const mock = installBlockbenchSettingsMock();
 
     settingsSetup();
@@ -487,17 +527,21 @@ describe("Blockbench settings integration", () => {
     expect(category.items.blockbench_mcp_port).toBeDefined();
     expect(category.items.blockbench_mcp_auth_enabled).toBeDefined();
     expect(category.items.blockbench_mcp_auth_token).toBeDefined();
-    expect(Object.keys(category.items).indexOf("blockbench_mcp_auth_enabled")).toBeLessThan(
-      Object.keys(category.items).indexOf("blockbench_mcp_auth_token")
+    expect(
+      Object.keys(category.items).indexOf('blockbench_mcp_auth_enabled'),
+    ).toBeLessThan(
+      Object.keys(category.items).indexOf('blockbench_mcp_auth_token'),
     );
     category.items.blockbench_mcp_auth_enabled.onChange?.(false);
     expect(mock.getMessageBoxes()).toEqual([]);
     expect(category.items.blockbench_mcp_instructions).toBeUndefined();
     expect(category.items.blockbench_mcp_copy_connection).toBeUndefined();
     expect(category.items.blockbench_mcp_regenerate_auth_token).toBeUndefined();
-    expect((category.items.blockbench_mcp_auth_token as any).plugin).toBeUndefined();
+    expect(
+      (category.items.blockbench_mcp_auth_token as any).plugin,
+    ).toBeUndefined();
     expect(mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID]).toBe(
-      "mcp.settings.category_name"
+      'mcp.settings.category_name',
     );
     expect(mock.getReactiveSets()).toBeGreaterThan(0);
     expect(mock.getAddedAction()).toBeUndefined();
@@ -519,27 +563,29 @@ describe("Blockbench settings integration", () => {
     // Also cover the inverse stale state: an empty structure entry left by an
     // interrupted load. Setup must populate it instead of leaving a blank page.
     mock.settingsApi.structure[CATEGORY_ID] = {
-      name: "Old name",
+      name: 'Old name',
       open: false,
       items: {
-        blockbench_mcp_instructions: { id: "blockbench_mcp_instructions" } as any,
+        blockbench_mcp_instructions: {id: 'blockbench_mcp_instructions'} as any,
       },
     };
-    mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID] = "Old name";
+    mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID] = 'Old name';
 
     settingsSetup();
 
-    expect(Object.keys(mock.settingsApi.structure[CATEGORY_ID].items)).toHaveLength(9);
     expect(
-      mock.settingsApi.structure[CATEGORY_ID].items.blockbench_mcp_instructions
+      Object.keys(mock.settingsApi.structure[CATEGORY_ID].items),
+    ).toHaveLength(9);
+    expect(
+      mock.settingsApi.structure[CATEGORY_ID].items.blockbench_mcp_instructions,
     ).toBeUndefined();
     expect(mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID]).toBe(
-      "mcp.settings.category_name"
+      'mcp.settings.category_name',
     );
   });
 
-  test("registers every setting before the settings dialog exists on cold start", () => {
-    const mock = installBlockbenchSettingsMock({ dialogReady: false });
+  test('registers every setting before the settings dialog exists on cold start', () => {
+    const mock = installBlockbenchSettingsMock({dialogReady: false});
 
     settingsSetup();
 
@@ -565,18 +611,18 @@ describe("Blockbench settings integration", () => {
     expect(mock.getForceUpdates()).toBeGreaterThan(0);
   });
 
-  test("uses the latest persisted values during a same-session plugin reload", () => {
-    const token = "c".repeat(64);
+  test('uses the latest persisted values during a same-session plugin reload', () => {
+    const token = 'c'.repeat(64);
     const mock = installBlockbenchSettingsMock({
       storedSettings: {
-        blockbench_mcp_port: { value: 3000 },
-        blockbench_mcp_plugin_workspace: { value: "D:\\old-temp" },
+        blockbench_mcp_port: {value: 3000},
+        blockbench_mcp_plugin_workspace: {value: 'D:\\old-temp'},
       },
       persistedSettings: {
-        blockbench_mcp_port: { value: 4312 },
-        blockbench_mcp_plugin_workspace: { value: "D:\\current-temp" },
-        blockbench_mcp_auth_enabled: { value: false },
-        blockbench_mcp_auth_token: { value: token },
+        blockbench_mcp_port: {value: 4312},
+        blockbench_mcp_plugin_workspace: {value: 'D:\\current-temp'},
+        blockbench_mcp_auth_enabled: {value: false},
+        blockbench_mcp_auth_token: {value: token},
       },
     });
 
@@ -584,7 +630,9 @@ describe("Blockbench settings integration", () => {
 
     let category = mock.settingsApi.structure[CATEGORY_ID];
     expect(category.items.blockbench_mcp_port.value).toBe(4312);
-    expect(category.items.blockbench_mcp_plugin_workspace.value).toBe("D:\\current-temp");
+    expect(category.items.blockbench_mcp_plugin_workspace.value).toBe(
+      'D:\\current-temp',
+    );
     expect(category.items.blockbench_mcp_auth_enabled.value).toBe(false);
     expect(category.items.blockbench_mcp_auth_token.value).toBe(token);
 
@@ -592,42 +640,47 @@ describe("Blockbench settings integration", () => {
     settingsTeardown();
 
     expect(mock.getSaveLocalStoragesCalls()).toBeGreaterThan(0);
-    expect(mock.settingsApi.stored.blockbench_mcp_port).toEqual({ value: 4789 });
-    expect(mock.getPersistedSettings().blockbench_mcp_port).toEqual({ value: 4789 });
+    expect(mock.settingsApi.stored.blockbench_mcp_port).toEqual({value: 4789});
+    expect(mock.getPersistedSettings().blockbench_mcp_port).toEqual({
+      value: 4789,
+    });
 
     settingsSetup();
     category = mock.settingsApi.structure[CATEGORY_ID];
     expect(category.items.blockbench_mcp_port.value).toBe(4789);
-    expect(category.items.blockbench_mcp_plugin_workspace.value).toBe("D:\\current-temp");
+    expect(category.items.blockbench_mcp_plugin_workspace.value).toBe(
+      'D:\\current-temp',
+    );
   });
 
-  test("migrates legacy plugin identity and setting records without overriding new values", () => {
+  test('migrates legacy plugin identity and setting records without overriding new values', () => {
     const legacyPortId = Object.entries(LEGACY_SETTING_ID_MAP).find(
-      ([, current]) => current === "blockbench_mcp_port"
+      ([, current]) => current === 'blockbench_mcp_port',
     )?.[0];
     const legacyTokenId = Object.entries(LEGACY_SETTING_ID_MAP).find(
-      ([, current]) => current === "blockbench_mcp_auth_token"
+      ([, current]) => current === 'blockbench_mcp_auth_token',
     )?.[0];
     expect(legacyPortId).toBeDefined();
     expect(legacyTokenId).toBeDefined();
 
-    const token = "d".repeat(64);
+    const token = 'd'.repeat(64);
     const mock = installBlockbenchSettingsMock({
       storedSettings: {
-        [legacyPortId!]: { value: 3111 },
+        [legacyPortId!]: {value: 3111},
       },
       persistedSettings: {
-        [legacyPortId!]: { value: 4222 },
-        [legacyTokenId!]: { value: token },
-        blockbench_mcp_port: { value: 4555 },
+        [legacyPortId!]: {value: 4222},
+        [legacyTokenId!]: {value: token},
+        blockbench_mcp_port: {value: 4555},
       },
     });
     mock.settingsApi.structure[LEGACY_PLUGIN_ID] = {
-      name: "Legacy plugin category",
+      name: 'Legacy plugin category',
       open: true,
       items: {},
     };
-    mock.settingsApi.dialog!.sidebar.pages[LEGACY_PLUGIN_ID] = "Legacy plugin category";
+    mock.settingsApi.dialog!.sidebar.pages[LEGACY_PLUGIN_ID] =
+      'Legacy plugin category';
 
     settingsSetup();
 
@@ -636,9 +689,13 @@ describe("Blockbench settings integration", () => {
     expect(category.items.blockbench_mcp_port.value).toBe(4555);
     expect(category.items.blockbench_mcp_auth_token.value).toBe(token);
     expect(mock.settingsApi.structure[LEGACY_PLUGIN_ID]).toBeUndefined();
-    expect(mock.settingsApi.dialog!.sidebar.pages[LEGACY_PLUGIN_ID]).toBeUndefined();
+    expect(
+      mock.settingsApi.dialog!.sidebar.pages[LEGACY_PLUGIN_ID],
+    ).toBeUndefined();
     expect(mock.settingsApi.stored[legacyPortId!]).toBeUndefined();
     expect(mock.getPersistedSettings()[legacyPortId!]).toBeUndefined();
-    expect(mock.getPersistedSettings().blockbench_mcp_port).toEqual({ value: 4555 });
+    expect(mock.getPersistedSettings().blockbench_mcp_port).toEqual({
+      value: 4555,
+    });
   });
 });

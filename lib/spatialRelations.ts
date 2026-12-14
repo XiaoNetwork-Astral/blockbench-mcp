@@ -1,4 +1,4 @@
-export const SPATIAL_AXES = ["x", "y", "z"] as const;
+export const SPATIAL_AXES = ['x', 'y', 'z'] as const;
 export type SpatialAxis = (typeof SPATIAL_AXES)[number];
 export type Vector3Tuple = [number, number, number];
 
@@ -18,7 +18,7 @@ export interface AxisIntervalRelation {
 }
 
 export interface ProjectionDepthWarning {
-  view: "front" | "side" | "top";
+  view: 'front' | 'side' | 'top';
   projection_axes: [SpatialAxis, SpatialAxis];
   depth_axis: SpatialAxis;
   depth_gap: number;
@@ -33,13 +33,11 @@ export function intervalRelation(
   aMax: number,
   bMin: number,
   bMax: number,
-  tolerance: number
+  tolerance: number,
 ): AxisIntervalRelation {
   const rawOverlap = Math.min(aMax, bMax) - Math.max(aMin, bMin);
   if (rawOverlap < -tolerance) {
-    const signedGap = bMin > aMax
-      ? bMin - aMax
-      : bMax - aMin;
+    const signedGap = bMin > aMax ? bMin - aMax : bMax - aMin;
     return {
       gap: cleanNumber(-rawOverlap),
       signed_gap: cleanNumber(signedGap),
@@ -61,7 +59,7 @@ export function intervalRelation(
 export function analyzeBoundsPair(
   first: Bounds3,
   second: Bounds3,
-  tolerance = 0.001
+  tolerance = 0.001,
 ): {
   axes: Record<SpatialAxis, AxisIntervalRelation>;
   separated_axes: SpatialAxis[];
@@ -75,29 +73,29 @@ export function analyzeBoundsPair(
         first.max[index],
         second.min[index],
         second.max[index],
-        tolerance
+        tolerance,
       ),
-    ])
+    ]),
   ) as Record<SpatialAxis, AxisIntervalRelation>;
 
   const views: Array<{
-    view: ProjectionDepthWarning["view"];
+    view: ProjectionDepthWarning['view'];
     projection: [SpatialAxis, SpatialAxis];
     depth: SpatialAxis;
   }> = [
-    { view: "front", projection: ["x", "y"], depth: "z" },
-    { view: "side", projection: ["z", "y"], depth: "x" },
-    { view: "top", projection: ["x", "z"], depth: "y" },
+    {view: 'front', projection: ['x', 'y'], depth: 'z'},
+    {view: 'side', projection: ['z', 'y'], depth: 'x'},
+    {view: 'top', projection: ['x', 'z'], depth: 'y'},
   ];
 
   const projectionDepthWarnings = views
     .filter(
-      ({ projection, depth }) =>
+      ({projection, depth}) =>
         axes[projection[0]].gap === 0 &&
         axes[projection[1]].gap === 0 &&
-        axes[depth].gap > tolerance
+        axes[depth].gap > tolerance,
     )
-    .map(({ view, projection, depth }) => ({
+    .map(({view, projection, depth}) => ({
       view,
       projection_axes: projection,
       depth_axis: depth,
@@ -106,7 +104,7 @@ export function analyzeBoundsPair(
 
   return {
     axes,
-    separated_axes: SPATIAL_AXES.filter((axis) => axes[axis].gap > tolerance),
+    separated_axes: SPATIAL_AXES.filter(axis => axes[axis].gap > tolerance),
     projection_depth_warnings: projectionDepthWarnings,
   };
 }

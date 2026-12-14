@@ -1,4 +1,4 @@
-export type StatusType = "stable" | "experimental";
+export type StatusType = 'stable' | 'experimental';
 
 export interface IMCPTool {
   name: string;

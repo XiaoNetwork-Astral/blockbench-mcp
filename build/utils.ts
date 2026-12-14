@@ -2,16 +2,16 @@
  * ANSI color codes for console output
  */
 export const c = {
-  reset: "\x1b[0m",
-  bold: "\x1b[1m",
-  dim: "\x1b[2m",
-  red: "\x1b[31m",
-  green: "\x1b[32m",
-  yellow: "\x1b[33m",
-  blue: "\x1b[34m",
-  magenta: "\x1b[35m",
-  cyan: "\x1b[36m",
-  gray: "\x1b[90m",
+  reset: '\x1b[0m',
+  bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  red: '\x1b[31m',
+  green: '\x1b[32m',
+  yellow: '\x1b[33m',
+  blue: '\x1b[34m',
+  magenta: '\x1b[35m',
+  cyan: '\x1b[36m',
+  gray: '\x1b[90m',
 } as const;
 
 export const log = {
@@ -29,11 +29,11 @@ export const log = {
  */
 export function minifyCSS(css: string): string {
   return css
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\s*([{}:;,>~+])\s*/g, "$1")
-    .replace(/\s+/g, " ")
-    .replace(/\s*([()])\s*/g, "$1")
-    .replace(/;}/g, "}")
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*([{}:;,>~+])\s*/g, '$1')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([()])\s*/g, '$1')
+    .replace(/;}/g, '}')
     .trim();
 }
 
@@ -42,10 +42,10 @@ export function minifyCSS(css: string): string {
  */
 export function minifyHTML(html: string): string {
   return html
-    .replace(/<!--(?!\[)[\s\S]*?-->/g, "")
-    .replace(/>\s+</g, "><")
-    .replace(/\s+/g, " ")
-    .replace(/\s*=\s*/g, "=")
+    .replace(/<!--(?!\[)[\s\S]*?-->/g, '')
+    .replace(/>\s+</g, '><')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*=\s*/g, '=')
     .trim();
 }
 
@@ -54,17 +54,18 @@ export function minifyHTML(html: string): string {
  */
 export function minifySVG(svg: string): string {
   return svg
-    .replace(/<\?xml[^>]*\?>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/>\s+</g, "><")
-    .replace(/\s+/g, " ")
-    .replace(/\s*=\s*/g, "=")
-    .replace(/\s+\/>/g, "/>")
+    .replace(/<\?xml[^>]*\?>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/>\s+</g, '><')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*=\s*/g, '=')
+    .replace(/\s+\/>/g, '/>')
     .trim();
 }
 
-const isWatchMode = Bun.argv.includes("--watch");
-const isCleanMode = Bun.argv.includes("--clean");
-const isProduction = Bun.env.NODE_ENV === "production" || Bun.argv.includes("--minify");
+const isWatchMode = Bun.argv.includes('--watch');
+const isCleanMode = Bun.argv.includes('--clean');
+const isProduction =
+  Bun.env.NODE_ENV === 'production' || Bun.argv.includes('--minify');
 
-export { isWatchMode, isCleanMode, isProduction };
+export {isWatchMode, isCleanMode, isProduction};

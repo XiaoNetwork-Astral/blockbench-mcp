@@ -1,17 +1,19 @@
-import { isProjectReadOnly } from "@/src/features/readOnly/service";
+import {isProjectReadOnly} from '@/src/features/readOnly/service';
 
 export function assertProjectMayBeMutated(
   project: ModelProject,
-  toolName: string
+  toolName: string,
 ): void {
   if (!isProjectReadOnly(project)) return;
   throw new Error(
     `Tool "${toolName}" cannot modify project "${project.name}" because it is read-only. ` +
-      "Select a writable tab or turn off its read-only lock first."
+      'Select a writable tab or turn off its read-only lock first.',
   );
 }
 
-export function describeProject(project: ModelProject): Record<string, unknown> {
+export function describeProject(
+  project: ModelProject,
+): Record<string, unknown> {
   const readOnly = isProjectReadOnly(project);
   return {
     uuid: project.uuid,

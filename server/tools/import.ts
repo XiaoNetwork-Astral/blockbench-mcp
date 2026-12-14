@@ -1,93 +1,110 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
-import { z } from "zod";
-import { defineTool, type ToolDefinition } from "@/lib/factories";
-import { captureScreenshot } from "@/lib/util";
-import { STATUS_STABLE } from "@/lib/constants";
+import {z} from 'zod';
+import {defineTool, type ToolDefinition} from '@/lib/factories';
+import {captureScreenshot} from '@/lib/util';
+import {STATUS_STABLE} from '@/lib/constants';
 import {
   assertGeometryJsonSize,
   classifyGeometryJsonSource,
-} from "@/lib/importSource";
+} from '@/lib/importSource';
 
 export const fromGeoJsonParameters = z.object({
   geojson: z
     .string()
     .describe(
-      "Inline Bedrock geometry JSON, a JSON data URL, or a local JSON file path. HTTP(S) URLs are intentionally rejected."
+      'Inline Bedrock geometry JSON, a JSON data URL, or a local JSON file path. HTTP(S) URLs are intentionally rejected.',
     ),
 });
 
 export const importTools: ToolDefinition[] = [
   defineTool({
-    name: "import_bedrock_geometry",
-    description: "Imports existing Bedrock geometry from serialized JSON. With no open project it creates a Bedrock Entity project first; otherwise it imports into the visible project. Accepts inline JSON, JSON data URLs, and local files only; remote HTTP(S) fetching is disabled.",
-    project: "optional",
+    name: 'import_bedrock_geometry',
+    description:
+      'Imports existing Bedrock geometry from serialized JSON. With no open project it creates a Bedrock Entity project first; otherwise it imports into the visible project. Accepts inline JSON, JSON data URLs, and local files only; remote HTTP(S) fetching is disabled.',
+    project: 'optional',
     annotations: {
-      title: "Import Bedrock Geometry",
+      title: 'Import Bedrock Geometry',
       destructiveHint: true,
     },
     parameters: fromGeoJsonParameters,
     status: STATUS_STABLE,
-    async execute({ geojson }) {
+    async execute({geojson}) {
       const source = classifyGeometryJsonSource(geojson);
-      const jsonText = source.kind === "inline"
-        ? source.text
-        : await readLocalGeometryJson(source.path);
+      const jsonText =
+        source.kind === 'inline'
+          ? source.text
+          : await readLocalGeometryJson(source.path);
       let document: unknown;
       try {
         document = JSON.parse(jsonText);
+      } catch (error) {
+        throw new Error(
+          `Invalid Bedrock geometry JSON: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
-      catch (error) {
-        throw new Error(`Invalid Bedrock geometry JSON: ${error instanceof Error ? error.message : String(error)}`);
+      if (!document || typeof document !== 'object') {
+        throw new Error(
+          'Bedrock geometry JSON must contain an object or array document.',
+        );
       }
-      if (!document || typeof document !== "object") {
-        throw new Error("Bedrock geometry JSON must contain an object or array document.");
-      }
-      const path = source.kind === "local_file" ? source.path : "";
+      const path = source.kind === 'local_file' ? source.path : '';
       const load = () => {
-        const destination = loadBedrockGeometryDocument(Codecs.bedrock, document, path, Project);
-        const importedProject = Project && typeof Project === "object"
-          ? Project
-          : null;
-        return { destination, importedProject };
+        const destination = loadBedrockGeometryDocument(
+          Codecs.bedrock,
+          document,
+          path,
+          Project,
+        );
+        const importedProject =
+          Project && typeof Project === 'object' ? Project : null;
+        return {destination, importedProject};
       };
-      const { destination, importedProject } = load();
+      const {destination, importedProject} = load();
       if (!importedProject) {
-        throw new Error("Blockbench did not create or select an imported project.");
+        throw new Error(
+          'Blockbench did not create or select an imported project.',
+        );
       }
-      const screenshot = await captureScreenshot({ workingProject: importedProject });
+      const screenshot = await captureScreenshot({
+        workingProject: importedProject,
+      });
       return {
         content: [
           {
-            type: "text" as const,
-            text: JSON.stringify({
-              destination,
-              project: {
-                name: importedProject.name,
-                uuid: importedProject.uuid,
-                format: importedProject.format?.id ?? Format.id,
+            type: 'text' as const,
+            text: JSON.stringify(
+              {
+                destination,
+                project: {
+                  name: importedProject.name,
+                  uuid: importedProject.uuid,
+                  format: importedProject.format?.id ?? Format.id,
+                },
+                source: source.kind,
+                path: path || null,
               },
-              source: source.kind,
-              path: path || null,
-            }, null, 2),
+              null,
+              2,
+            ),
           },
           ...screenshot.content,
         ],
       };
-    }
-  })
+    },
+  }),
 ];
 
 interface BedrockGeometryCodec {
   load?: (
     model: unknown,
-    file: { path: string; no_file: boolean },
-    args?: Record<string, unknown>
+    file: {path: string; no_file: boolean},
+    args?: Record<string, unknown>,
   ) => void;
   parse?: (
     model: unknown,
     path: string,
-    args?: Record<string, unknown>
+    args?: Record<string, unknown>,
   ) => void;
 }
 
@@ -99,27 +116,26 @@ export function loadBedrockGeometryDocument(
   codec: BedrockGeometryCodec,
   document: unknown,
   path: string,
-  activeProject: unknown
-): "created_project" | "current_project" {
-  if (typeof codec.parse !== "function") {
+  activeProject: unknown,
+): 'created_project' | 'current_project' {
+  if (typeof codec.parse !== 'function') {
     throw new Error(
-      "The Bedrock geometry codec is unavailable in the current Blockbench session."
+      'The Bedrock geometry codec is unavailable in the current Blockbench session.',
     );
   }
   const hasActiveProject =
-    activeProject !== null &&
-    typeof activeProject === "object";
+    activeProject !== null && typeof activeProject === 'object';
   if (!hasActiveProject) {
-    if (typeof codec.load !== "function") {
+    if (typeof codec.load !== 'function') {
       throw new Error(
-        "The Bedrock geometry codec cannot create a project in this Blockbench session."
+        'The Bedrock geometry codec cannot create a project in this Blockbench session.',
       );
     }
-    codec.load(document, { path, no_file: path.length === 0 }, {});
-    return "created_project";
+    codec.load(document, {path, no_file: path.length === 0}, {});
+    return 'created_project';
   }
   codec.parse(document, path, {});
-  return "current_project";
+  return 'current_project';
 }
 
 function readLocalGeometryJson(path: string): Promise<string> {
@@ -129,16 +145,19 @@ function readLocalGeometryJson(path: string): Promise<string> {
 
   return new Promise((resolve, reject) => {
     const timeoutId = window.setTimeout(
-      () => reject(new Error(`Timed out while reading local geometry file "${path}".`)),
-      15_000
+      () =>
+        reject(
+          new Error(`Timed out while reading local geometry file "${path}".`),
+        ),
+      15_000,
     );
     const result = Blockbench.read(
       [path],
-      { readtype: "text", errorbox: false, extensions: ["json"] },
+      {readtype: 'text', errorbox: false, extensions: ['json']},
       (files: Filesystem.FileResult[]) => {
         window.clearTimeout(timeoutId);
         const content = files[0]?.content;
-        if (typeof content !== "string") {
+        if (typeof content !== 'string') {
           reject(new Error(`Blockbench could not read text from "${path}".`));
           return;
         }
@@ -148,11 +167,13 @@ function readLocalGeometryJson(path: string): Promise<string> {
         } catch (error) {
           reject(error);
         }
-      }
+      },
     );
     if (result === false) {
       window.clearTimeout(timeoutId);
-      reject(new Error(`Blockbench refused to read local geometry file "${path}".`));
+      reject(
+        new Error(`Blockbench refused to read local geometry file "${path}".`),
+      );
     }
   });
 }

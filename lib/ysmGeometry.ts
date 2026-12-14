@@ -1,22 +1,22 @@
 type JsonObject = Record<string, unknown>;
 
 const COMPILED_BONE_FIELDS = [
-  "parent",
-  "pivot",
-  "rotation",
-  "mirror",
-  "inflate",
-  "debug",
-  "render_group_id",
-  "locators",
-  "cubes",
-  "poly_mesh",
-  "texture_meshes",
-  "reset",
+  'parent',
+  'pivot',
+  'rotation',
+  'mirror',
+  'inflate',
+  'debug',
+  'render_group_id',
+  'locators',
+  'cubes',
+  'poly_mesh',
+  'texture_meshes',
+  'reset',
 ] as const;
 
 function isObject(value: unknown): value is JsonObject {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function clone<T>(value: T): T {
@@ -24,7 +24,7 @@ function clone<T>(value: T): T {
 }
 
 function geometries(document: JsonObject): JsonObject[] {
-  const value = document["minecraft:geometry"];
+  const value = document['minecraft:geometry'];
   if (!Array.isArray(value)) {
     throw new Error('Geometry document has no "minecraft:geometry" array.');
   }
@@ -33,56 +33,69 @@ function geometries(document: JsonObject): JsonObject[] {
 
 function identifierOf(geometry: JsonObject): string | null {
   const description = geometry.description;
-  return isObject(description) && typeof description.identifier === "string"
+  return isObject(description) && typeof description.identifier === 'string'
     ? description.identifier
     : null;
 }
 
 export function selectGeometry(
   document: JsonObject,
-  identifier?: string | null
-): { geometry: JsonObject; index: number; identifier: string | null } {
+  identifier?: string | null,
+): {geometry: JsonObject; index: number; identifier: string | null} {
   const entries = geometries(document);
-  if (!entries.length) throw new Error("Geometry document contains no geometry entries.");
+  if (!entries.length)
+    throw new Error('Geometry document contains no geometry entries.');
   const identifierMatches = identifier
     ? entries
-        .map((geometry, index) => ({ geometry, index }))
-        .filter(({ geometry }) => identifierOf(geometry) === identifier)
+        .map((geometry, index) => ({geometry, index}))
+        .filter(({geometry}) => identifierOf(geometry) === identifier)
     : [];
   if (identifierMatches.length > 1) {
     throw new Error(
-      `Geometry identifier "${identifier}" is ambiguous (${identifierMatches.length} entries).`
+      `Geometry identifier "${identifier}" is ambiguous (${identifierMatches.length} entries).`,
     );
   }
-  const index = identifier ? identifierMatches[0]?.index ?? -1 : 0;
+  const index = identifier ? (identifierMatches[0]?.index ?? -1) : 0;
   if (index < 0) {
-    const available = entries.map(identifierOf).filter(Boolean).join(", ");
+    const available = entries.map(identifierOf).filter(Boolean).join(', ');
     throw new Error(
-      `Geometry identifier "${identifier}" was not found. Available: ${available || "(unnamed)"}.`
+      `Geometry identifier "${identifier}" was not found. Available: ${available || '(unnamed)'}.`,
     );
   }
-  return { geometry: entries[index], index, identifier: identifierOf(entries[index]) };
+  return {
+    geometry: entries[index],
+    index,
+    identifier: identifierOf(entries[index]),
+  };
 }
 
 export function geometryCounts(geometry: JsonObject): {
   bones: number;
   cubes: number;
 } {
-  const bones = Array.isArray(geometry.bones) ? geometry.bones.filter(isObject) : [];
+  const bones = Array.isArray(geometry.bones)
+    ? geometry.bones.filter(isObject)
+    : [];
   return {
     bones: bones.length,
     cubes: bones.reduce(
-      (count, bone) => count + (Array.isArray(bone.cubes) ? bone.cubes.length : 0),
-      0
+      (count, bone) =>
+        count + (Array.isArray(bone.cubes) ? bone.cubes.length : 0),
+      0,
     ),
   };
 }
 
-function indexedBones(geometry: JsonObject, label: string): Map<string, JsonObject> {
+function indexedBones(
+  geometry: JsonObject,
+  label: string,
+): Map<string, JsonObject> {
   const result = new Map<string, JsonObject>();
-  const bones = Array.isArray(geometry.bones) ? geometry.bones.filter(isObject) : [];
+  const bones = Array.isArray(geometry.bones)
+    ? geometry.bones.filter(isObject)
+    : [];
   for (const bone of bones) {
-    if (typeof bone.name !== "string" || !bone.name) {
+    if (typeof bone.name !== 'string' || !bone.name) {
       throw new Error(`${label} contains a bone without a valid name.`);
     }
     if (result.has(bone.name)) {
@@ -102,18 +115,18 @@ function indexedBones(geometry: JsonObject, label: string): Map<string, JsonObje
 export function mergeCompiledGeometry(
   sourceDocument: JsonObject,
   compiledDocument: JsonObject,
-  identifier?: string | null
+  identifier?: string | null,
 ): JsonObject {
   const output = clone(sourceDocument);
   const sourceSelection = selectGeometry(output, identifier);
   const compiledSelection = selectGeometry(
     compiledDocument,
-    sourceSelection.identifier ?? identifier
+    sourceSelection.identifier ?? identifier,
   );
   const sourceGeometry = sourceSelection.geometry;
   const compiledGeometry = compiledSelection.geometry;
-  const sourceBones = indexedBones(sourceGeometry, "Source geometry");
-  indexedBones(compiledGeometry, "Compiled geometry");
+  const sourceBones = indexedBones(sourceGeometry, 'Source geometry');
+  indexedBones(compiledGeometry, 'Compiled geometry');
 
   const sourceDescription = isObject(sourceGeometry.description)
     ? sourceGeometry.description
@@ -125,9 +138,9 @@ export function mergeCompiledGeometry(
   const compiledBones = Array.isArray(compiledGeometry.bones)
     ? compiledGeometry.bones.filter(isObject)
     : [];
-  const mergedBones = compiledBones.map((compiledBone) => {
+  const mergedBones = compiledBones.map(compiledBone => {
     const name = String(compiledBone.name);
-    const merged = clone(sourceBones.get(name) ?? { name });
+    const merged = clone(sourceBones.get(name) ?? {name});
     merged.name = name;
     for (const field of COMPILED_BONE_FIELDS) {
       if (Object.prototype.hasOwnProperty.call(compiledBone, field)) {
@@ -147,7 +160,7 @@ export function mergeCompiledGeometry(
     },
     bones: mergedBones,
   };
-  const outputEntries = output["minecraft:geometry"] as JsonObject[];
+  const outputEntries = output['minecraft:geometry'] as JsonObject[];
   outputEntries[sourceSelection.index] = mergedGeometry;
   return output;
 }

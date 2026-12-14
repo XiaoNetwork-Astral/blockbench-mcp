@@ -8,13 +8,15 @@ import {
   MCP_ENDPOINT_SETTING,
   MCP_PORT_SETTING,
   PLUGIN_WORKSPACE_SETTING,
-} from "@/lib/pluginSettings";
+} from '@/lib/pluginSettings';
 
-export const LEGACY_PLUGIN_ID = "codex_blockbench_mcp";
-export const LEGACY_AUDIT_DATABASE_NAME = "codex_blockbench_mcp_audit";
-export const LEGACY_YSM_BINDINGS_STORAGE_KEY = "codex_blockbench_mcp.ysm_bindings";
-export const LEGACY_PLUGIN_WORKSPACE_SETTING = "codex_mcp_temporary_directory";
-export const LEGACY_PLUGIN_WORKSPACE_STORAGE_KEY = "codex_blockbench_mcp.ysm_workspace";
+export const LEGACY_PLUGIN_ID = 'codex_blockbench_mcp';
+export const LEGACY_AUDIT_DATABASE_NAME = 'codex_blockbench_mcp_audit';
+export const LEGACY_YSM_BINDINGS_STORAGE_KEY =
+  'codex_blockbench_mcp.ysm_bindings';
+export const LEGACY_PLUGIN_WORKSPACE_SETTING = 'codex_mcp_temporary_directory';
+export const LEGACY_PLUGIN_WORKSPACE_STORAGE_KEY =
+  'codex_blockbench_mcp.ysm_workspace';
 
 export const LEGACY_SETTING_ID_MAP: Readonly<Record<string, string>> = {
   codex_mcp_bind_host: MCP_BIND_HOST_SETTING,
@@ -31,7 +33,7 @@ export const LEGACY_SETTING_ID_MAP: Readonly<Record<string, string>> = {
 /** Move known legacy keys without replacing an already configured new value. */
 export function migrateRecordKeys(
   records: Record<string, unknown>,
-  keyMap: Readonly<Record<string, string>> = LEGACY_SETTING_ID_MAP
+  keyMap: Readonly<Record<string, string>> = LEGACY_SETTING_ID_MAP,
 ): boolean {
   let changed = false;
   for (const [legacyKey, currentKey] of Object.entries(keyMap)) {
@@ -47,19 +49,19 @@ export function migrateRecordKeys(
 export function readMigratedStorageItem(
   storage: Storage | undefined,
   currentKey: string,
-  legacyKeys: readonly string[]
+  legacyKeys: readonly string[],
 ): string | null {
   if (!storage) return null;
   const current = storage.getItem(currentKey);
   if (current !== null) {
-    legacyKeys.forEach((key) => storage.removeItem(key));
+    legacyKeys.forEach(key => storage.removeItem(key));
     return current;
   }
   for (const legacyKey of legacyKeys) {
     const legacy = storage.getItem(legacyKey);
     if (legacy === null) continue;
     storage.setItem(currentKey, legacy);
-    legacyKeys.forEach((key) => storage.removeItem(key));
+    legacyKeys.forEach(key => storage.removeItem(key));
     return legacy;
   }
   return null;

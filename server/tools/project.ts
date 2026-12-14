@@ -1,33 +1,30 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
-import { z } from "zod";
-import { defineTool, type ToolDefinition } from "@/lib/factories";
-import { STATUS_STABLE } from "@/lib/constants";
-import { describeProject } from "@/lib/projectAccess";
+import {z} from 'zod';
+import {defineTool, type ToolDefinition} from '@/lib/factories';
+import {STATUS_STABLE} from '@/lib/constants';
+import {describeProject} from '@/lib/projectAccess';
 import {
   isProjectReadOnly,
   setProjectReadOnly,
-} from "@/src/features/readOnly/service";
-import { forgetProjectValidationSnapshots } from "@/lib/validationSnapshots";
-import {
-  getVisibleProject,
-  selectProject,
-} from "@/src/blockbench/projects";
+} from '@/src/features/readOnly/service';
+import {forgetProjectValidationSnapshots} from '@/lib/validationSnapshots';
+import {getVisibleProject, selectProject} from '@/src/blockbench/projects';
 import {
   scaleProjectElementUvs,
   type ProjectUvElementTarget,
-} from "@/lib/toolFixes";
+} from '@/lib/toolFixes';
 import {
   normalizeLocalBbmodelPath,
   parseBbmodelText,
   portableBbmodelText,
-} from "@/lib/projectFiles";
+} from '@/lib/projectFiles';
 
 export const createProjectParameters = z.object({
   name: z.string().min(1),
   format: z
     .string()
-    .default("bedrock_block")
+    .default('bedrock_block')
     .describe("Project format ID from Blockbench's Formats registry."),
 });
 
@@ -36,20 +33,24 @@ export const getProjectInfoParameters = z.object({});
 export const listProjectsParameters = z.object({});
 
 export const selectProjectParameters = z.object({
-  project: z.string().describe("Project UUID, exact name, or exact save path."),
+  project: z.string().describe('Project UUID, exact name, or exact save path.'),
 });
 
 export const saveProjectParameters = z.object({
   path: z
     .string()
     .optional()
-    .describe("Optional absolute .bbmodel path. Omit it to use the visible project's current save path."),
+    .describe(
+      "Optional absolute .bbmodel path. Omit it to use the visible project's current save path.",
+    ),
 });
 
 export const setProjectReadOnlyParameters = z.object({
   read_only: z
     .boolean()
-    .describe("true blocks model editing and saving while view navigation remains available; false removes the explicit lock."),
+    .describe(
+      'true blocks model editing and saving while view navigation remains available; false removes the explicit lock.',
+    ),
 });
 
 export const setProjectTextureResolutionParameters = z.object({
@@ -60,7 +61,7 @@ export const setProjectTextureResolutionParameters = z.object({
     .optional()
     .default(false)
     .describe(
-      "Whether to scale existing UV coordinates with the resolution change. Defaults to false so geometry UVs are preserved."
+      'Whether to scale existing UV coordinates with the resolution change. Defaults to false so geometry UVs are preserved.',
     ),
 });
 
@@ -70,12 +71,14 @@ export const openBbmodelParameters = z.object({
   path: z
     .string()
     .min(1)
-    .describe("Absolute local .bbmodel path or file:// URL. HTTP(S) is rejected."),
+    .describe(
+      'Absolute local .bbmodel path or file:// URL. HTTP(S) is rejected.',
+    ),
   name: z
     .string()
     .min(1)
     .optional()
-    .describe("Optional tab name override after the project opens."),
+    .describe('Optional tab name override after the project opens.'),
 });
 
 export const duplicateProjectParameters = z.object({
@@ -83,183 +86,225 @@ export const duplicateProjectParameters = z.object({
     .string()
     .min(1)
     .optional()
-    .describe("Name for the unsaved duplicate tab. Defaults to '<source> copy'."),
+    .describe(
+      "Name for the unsaved duplicate tab. Defaults to '<source> copy'.",
+    ),
 });
 
 export const projectTools: ToolDefinition[] = [
   defineTool({
-    name: "create_project",
-    description: "Creates a new project with the given name and project type.",
-    project: "none",
+    name: 'create_project',
+    description: 'Creates a new project with the given name and project type.',
+    project: 'none',
     annotations: {
-      title: "Create Project",
+      title: 'Create Project',
       destructiveHint: true,
       openWorldHint: true,
     },
     parameters: createProjectParameters,
     status: STATUS_STABLE,
-    async execute({ name, format }) {
+    async execute({name, format}) {
       const selectedFormat = Formats[format];
       if (!selectedFormat) {
-        const available = Object.keys(Formats).sort().slice(0, 30).join(", ");
-        throw new Error(`Project format "${format}" was not found. Available format IDs include: ${available}`);
+        const available = Object.keys(Formats).sort().slice(0, 30).join(', ');
+        throw new Error(
+          `Project format "${format}" was not found. Available format IDs include: ${available}`,
+        );
       }
       const created = newProject(selectedFormat);
       if (!created || !Project) {
-        throw new Error("Failed to create project.");
+        throw new Error('Failed to create project.');
       }
       const createdProject = Project;
       createdProject.name = name;
-      return JSON.stringify({
-        created: describeProject(createdProject),
-        visible_project: createdProject.uuid,
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          created: describeProject(createdProject),
+          visible_project: createdProject.uuid,
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "get_project_info",
-    description: "Returns read-only project orientation: format id and display name, project name/UUID, texture resolution (texture_width/height), element counts, and a summary of top-level groups.",
+    name: 'get_project_info',
+    description:
+      'Returns read-only project orientation: format id and display name, project name/UUID, texture resolution (texture_width/height), element counts, and a summary of top-level groups.',
     annotations: {
-      title: "Get Project Info",
+      title: 'Get Project Info',
       readOnlyHint: true,
     },
     parameters: getProjectInfoParameters,
     status: STATUS_STABLE,
-    async execute(_args, { project }) {
+    async execute(_args, {project}) {
       const target = project!;
       const format = target.format as ModelFormat & {
         display_name?: string;
       };
       const rootGroups = target.outliner
         .filter((n): n is Group => n instanceof Group)
-        .map((g) => ({
+        .map(g => ({
           name: g.name,
           uuid: g.uuid,
           children: g.children?.length ?? 0,
         }));
-      return JSON.stringify({
-        project: {
-          name: target.name,
-          uuid: target.uuid,
-          save_path: target.save_path || null,
-          visible: true,
+      return JSON.stringify(
+        {
+          project: {
+            name: target.name,
+            uuid: target.uuid,
+            save_path: target.save_path || null,
+            visible: true,
+          },
+          format: {
+            id: format?.id ?? null,
+            name: format?.display_name ?? format?.name ?? null,
+          },
+          resolution: {
+            texture_width: target.texture_width,
+            texture_height: target.texture_height,
+          },
+          counts: {
+            cubes: target.elements.filter(element => element instanceof Cube)
+              .length,
+            meshes: target.elements.filter(element => element instanceof Mesh)
+              .length,
+            groups: target.groups.length,
+            textures: target.textures.length,
+            outliner_elements: target.elements.length,
+            root_nodes: target.outliner.length,
+          },
+          root_groups: rootGroups,
         },
-        format: {
-          id: format?.id ?? null,
-          name: format?.display_name ?? format?.name ?? null,
-        },
-        resolution: {
-          texture_width: target.texture_width,
-          texture_height: target.texture_height,
-        },
-        counts: {
-          cubes: target.elements.filter((element) => element instanceof Cube).length,
-          meshes: target.elements.filter((element) => element instanceof Mesh).length,
-          groups: target.groups.length,
-          textures: target.textures.length,
-          outliner_elements: target.elements.length,
-          root_nodes: target.outliner.length,
-        },
-        root_groups: rootGroups,
-      }, null, 2);
-    }
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "list_projects",
-    description: "Lists every open Blockbench project tab, its active state, read-only state, and whether MCP model mutations are allowed.",
-    project: "none",
+    name: 'list_projects',
+    description:
+      'Lists every open Blockbench project tab, its active state, read-only state, and whether MCP model mutations are allowed.',
+    project: 'none',
     annotations: {
-      title: "List Projects",
+      title: 'List Projects',
       readOnlyHint: true,
     },
     parameters: listProjectsParameters,
     status: STATUS_STABLE,
     async execute() {
       const visible = getVisibleProject();
-      return JSON.stringify({
-        visible_project: visible?.uuid ?? null,
-        count: ModelProject.all.length,
-        projects: ModelProject.all.map((project) => ({
-          ...describeProject(project),
-          visible: project.uuid === visible?.uuid,
-        })),
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          visible_project: visible?.uuid ?? null,
+          count: ModelProject.all.length,
+          projects: ModelProject.all.map(project => ({
+            ...describeProject(project),
+            visible: project.uuid === visible?.uuid,
+          })),
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "select_project",
-    description: "Selects an open project tab in Blockbench by exact UUID, exact save path, or unique exact name.",
-    project: "none",
+    name: 'select_project',
+    description:
+      'Selects an open project tab in Blockbench by exact UUID, exact save path, or unique exact name.',
+    project: 'none',
     writableProject: false,
     annotations: {
-      title: "Select Project",
+      title: 'Select Project',
       destructiveHint: false,
     },
     parameters: selectProjectParameters,
     status: STATUS_STABLE,
-    async execute({ project }) {
+    async execute({project}) {
       const target = selectProject(project);
-      return JSON.stringify({
-        visible_project: target.uuid,
-        project: describeProject(target),
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          visible_project: target.uuid,
+          project: describeProject(target),
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "save_project",
-    description: "Saves the visible project as a portable .bbmodel, using its current save path unless an absolute path is supplied.",
+    name: 'save_project',
+    description:
+      'Saves the visible project as a portable .bbmodel, using its current save path unless an absolute path is supplied.',
     annotations: {
-      title: "Save Project",
+      title: 'Save Project',
       destructiveHint: true,
       openWorldHint: true,
     },
     parameters: saveProjectParameters,
     status: STATUS_STABLE,
-    async execute({ path }, { project }) {
+    async execute({path}, {project}) {
       const target = project!;
       const saved = await saveVisibleProject(target, path);
-      return JSON.stringify({
-        project: describeProject(target),
-        ...saved,
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          project: describeProject(target),
+          ...saved,
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "set_project_read_only",
-    description: "Turns the visible project's read-only lock on or off for both the user and MCP while preserving tab switching and camera navigation.",
+    name: 'set_project_read_only',
+    description:
+      "Turns the visible project's read-only lock on or off for both the user and MCP while preserving tab switching and camera navigation.",
     writableProject: false,
     annotations: {
-      title: "Set Project Read Only",
+      title: 'Set Project Read Only',
       destructiveHint: false,
     },
     parameters: setProjectReadOnlyParameters,
     status: STATUS_STABLE,
-    async execute({ read_only }, { project }) {
+    async execute({read_only}, {project}) {
       const target = project!;
       setProjectReadOnly(target, read_only);
-      return JSON.stringify({
-        project: describeProject(target),
-        requested_read_only: read_only,
-        effective_read_only: isProjectReadOnly(target),
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          project: describeProject(target),
+          requested_read_only: read_only,
+          effective_read_only: isProjectReadOnly(target),
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "set_project_texture_resolution",
-    description: "Sets the visible project's texture resolution. Existing UV coordinates are preserved unless modify_uv is explicitly true.",
+    name: 'set_project_texture_resolution',
+    description:
+      "Sets the visible project's texture resolution. Existing UV coordinates are preserved unless modify_uv is explicitly true.",
     annotations: {
-      title: "Set Project Texture Resolution",
+      title: 'Set Project Texture Resolution',
       destructiveHint: true,
     },
     parameters: setProjectTextureResolutionParameters,
     status: STATUS_STABLE,
-    async execute({ width, height, modify_uv }, { project }) {
+    async execute({width, height, modify_uv}, {project}) {
       const target = project!;
       const previousWidth = target.texture_width;
       const previousHeight = target.texture_height;
       if (previousWidth === width && previousHeight === height) {
         return JSON.stringify({
-          project: { name: target.name, uuid: target.uuid },
+          project: {name: target.name, uuid: target.uuid},
           texture_width: target.texture_width,
           texture_height: target.texture_height,
           uv_scaled: false,
@@ -267,7 +312,9 @@ export const projectTools: ToolDefinition[] = [
         });
       }
       const elements = modify_uv ? [...target.elements] : [];
-      const textures = target.format.per_texture_uv_size ? [...target.textures] : [];
+      const textures = target.format.per_texture_uv_size
+        ? [...target.textures]
+        : [];
       const aspects: UndoAspects = {
         uv_mode: true,
         elements,
@@ -276,7 +323,11 @@ export const projectTools: ToolDefinition[] = [
       };
       Undo.initEdit(aspects);
       if (modify_uv) {
-        scaleProjectElementUvs(elements as unknown as ProjectUvElementTarget[], width / previousWidth, height / previousHeight);
+        scaleProjectElementUvs(
+          elements as unknown as ProjectUvElementTarget[],
+          width / previousWidth,
+          height / previousHeight,
+        );
       }
       target.texture_width = width;
       target.texture_height = height;
@@ -284,130 +335,165 @@ export const projectTools: ToolDefinition[] = [
         texture.uv_width = width;
         texture.uv_height = height;
       }
-      Undo.finishEdit("Agent set project texture resolution", aspects);
+      Undo.finishEdit('Agent set project texture resolution', aspects);
       Canvas.updateAllUVs();
-      if (Outliner.selected.length > 0)
-        UVEditor.loadData();
+      if (Outliner.selected.length > 0) UVEditor.loadData();
       return JSON.stringify({
-        project: { name: target.name, uuid: target.uuid },
+        project: {name: target.name, uuid: target.uuid},
         texture_width: target.texture_width,
         texture_height: target.texture_height,
         uv_scaled: modify_uv,
         changed: true,
       });
-    }
+    },
   }),
+
   defineTool({
-    name: "close_project_without_saving",
-    description: "Closes the Blockbench tab visible when the call begins and explicitly discards its unsaved changes.",
+    name: 'close_project_without_saving',
+    description:
+      'Closes the Blockbench tab visible when the call begins and explicitly discards its unsaved changes.',
     annotations: {
-      title: "Close Project Without Saving",
+      title: 'Close Project Without Saving',
       destructiveHint: true,
     },
     parameters: closeProjectParameters,
     status: STATUS_STABLE,
-    async execute(_args, { project }) {
+    async execute(_args, {project}) {
       const target = project!;
-      const identity = { name: target.name, uuid: target.uuid };
+      const identity = {name: target.name, uuid: target.uuid};
       if (!(await target.close(true))) {
-        throw new Error(`Blockbench refused to close project "${identity.name}" (${identity.uuid}).`);
+        throw new Error(
+          `Blockbench refused to close project "${identity.name}" (${identity.uuid}).`,
+        );
       }
       forgetProjectValidationSnapshots(identity.uuid);
-      return JSON.stringify({ closed: identity });
-    }
+      return JSON.stringify({closed: identity});
+    },
   }),
+
   defineTool({
-    name: "open_bbmodel",
-    description: "Validates and opens one absolute local .bbmodel file as a new Blockbench project tab. Remote URLs and oversized/invalid JSON are rejected before Blockbench state changes; the result identifies the exact new tab.",
-    project: "none",
+    name: 'open_bbmodel',
+    description:
+      'Validates and opens one absolute local .bbmodel file as a new Blockbench project tab. Remote URLs and oversized/invalid JSON are rejected before Blockbench state changes; the result identifies the exact new tab.',
+    project: 'none',
     annotations: {
-      title: "Open BBModel",
+      title: 'Open BBModel',
       destructiveHint: true,
       openWorldHint: true,
     },
     parameters: openBbmodelParameters,
     status: STATUS_STABLE,
-    async execute({ path, name }) {
+    async execute({path, name}) {
       const normalizedPath = normalizeLocalBbmodelPath(path);
-      const existingMatches = ModelProject.all.filter((project) => Boolean(project.save_path && sameLocalPath(project.save_path, normalizedPath)) ||
-        Boolean(project.export_path && sameLocalPath(project.export_path, normalizedPath)));
+      const existingMatches = ModelProject.all.filter(
+        project =>
+          Boolean(
+            project.save_path &&
+            sameLocalPath(project.save_path, normalizedPath),
+          ) ||
+          Boolean(
+            project.export_path &&
+            sameLocalPath(project.export_path, normalizedPath),
+          ),
+      );
       if (existingMatches.length > 1) {
-        throw new Error(`Local project path "${normalizedPath}" is already owned by multiple open tabs: ` +
-          `${existingMatches.map((project) => project.uuid).join(", ")}. Close the duplicates first.`);
+        throw new Error(
+          `Local project path "${normalizedPath}" is already owned by multiple open tabs: ` +
+            `${existingMatches.map(project => project.uuid).join(', ')}. Close the duplicates first.`,
+        );
       }
       const existing = existingMatches[0];
       if (existing) {
-        if (!existing.selected)
-          existing.select();
-        return JSON.stringify({
-          source_path: normalizedPath,
-          opened: describeProject(existing),
-          visible_project: existing.uuid,
-          reused_existing_tab: true,
-          ignored_name_override: name ?? null,
-        }, null, 2);
+        if (!existing.selected) existing.select();
+        return JSON.stringify(
+          {
+            source_path: normalizedPath,
+            opened: describeProject(existing),
+            visible_project: existing.uuid,
+            reused_existing_tab: true,
+            ignored_name_override: name ?? null,
+          },
+          null,
+          2,
+        );
       }
       const content = await readLocalBbmodel(normalizedPath);
       const before = new Set(ModelProject.all);
-      loadModelFile({
-        name: normalizedPath.split(/[\\/]/).pop() || "project.bbmodel",
-        path: normalizedPath,
-        content,
-      }, {});
+      loadModelFile(
+        {
+          name: normalizedPath.split(/[\\/]/).pop() || 'project.bbmodel',
+          path: normalizedPath,
+          content,
+        },
+        {},
+      );
       const opened = openedProjectSince(before);
-      if (name)
-        opened.name = name;
-      if (!opened.selected)
-        opened.select();
-      return JSON.stringify({
-        source_path: normalizedPath,
-        opened: describeProject(opened),
-        visible_project: opened.uuid,
-        reused_existing_tab: false,
-      }, null, 2);
-    }
+      if (name) opened.name = name;
+      if (!opened.selected) opened.select();
+      return JSON.stringify(
+        {
+          source_path: normalizedPath,
+          opened: describeProject(opened),
+          visible_project: opened.uuid,
+          reused_existing_tab: false,
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "duplicate_project",
-    description: "Copies an entire open project—including hierarchy, geometry, textures, UVs, animations, and project metadata—through Blockbench's portable project codec into a new unsaved tab. The source project is not modified.",
+    name: 'duplicate_project',
+    description:
+      "Copies an entire open project—including hierarchy, geometry, textures, UVs, animations, and project metadata—through Blockbench's portable project codec into a new unsaved tab. The source project is not modified.",
     writableProject: false,
     annotations: {
-      title: "Duplicate Project",
+      title: 'Duplicate Project',
       destructiveHint: true,
     },
     parameters: duplicateProjectParameters,
     status: STATUS_STABLE,
-    async execute({ name }, { project }) {
+    async execute({name}, {project}) {
       const source = project!;
-      if (!Codecs.project || typeof Codecs.project.compile !== "function") {
+      if (!Codecs.project || typeof Codecs.project.compile !== 'function') {
         throw new Error("Blockbench's portable project codec is unavailable.");
       }
-      const compiled = Codecs.project.compile({ bitmaps: true, absolute_paths: false });
+      const compiled = Codecs.project.compile({
+        bitmaps: true,
+        absolute_paths: false,
+      });
       const content = portableBbmodelText(compiled);
       const before = new Set(ModelProject.all);
-      loadModelFile({
-        name: `${source.name}.bbmodel`,
-        // loadModelFile chooses a codec from the path extension before it
-        // examines the content. This synthetic path is cleared immediately
-        // after the new tab is identified.
-        path: `blockbench-mcp-duplicate-${source.uuid}.bbmodel`,
-        content,
-      }, {});
+      loadModelFile(
+        {
+          name: `${source.name}.bbmodel`,
+          // loadModelFile chooses a codec from the path extension before it
+          // examines the content. This synthetic path is cleared immediately
+          // after the new tab is identified.
+          path: `blockbench-mcp-duplicate-${source.uuid}.bbmodel`,
+          content,
+        },
+        {},
+      );
       const duplicate = openedProjectSince(before);
       duplicate.name = name ?? `${source.name} copy`;
-      duplicate.save_path = "";
-      duplicate.export_path = "";
+      duplicate.save_path = '';
+      duplicate.export_path = '';
       duplicate.saved = false;
-      if (!duplicate.selected)
-        duplicate.select();
-      return JSON.stringify({
-        source: describeProject(source),
-        duplicate: describeProject(duplicate),
-        portable_bytes: new TextEncoder().encode(content).byteLength,
-        visible_project: duplicate.uuid,
-      }, null, 2);
-    }
-  })
+      if (!duplicate.selected) duplicate.select();
+      return JSON.stringify(
+        {
+          source: describeProject(source),
+          duplicate: describeProject(duplicate),
+          portable_bytes: new TextEncoder().encode(content).byteLength,
+          visible_project: duplicate.uuid,
+        },
+        null,
+        2,
+      );
+    },
+  }),
 ];
 
 function readLocalBbmodel(path: string): Promise<string> {
@@ -418,18 +504,21 @@ function readLocalBbmodel(path: string): Promise<string> {
       settled = true;
       window.clearTimeout(timeoutId);
       if (error) reject(error);
-      else resolve(text ?? "");
+      else resolve(text ?? '');
     };
     const timeoutId = window.setTimeout(
-      () => finish(new Error(`Timed out while reading local .bbmodel file "${path}".`)),
-      15_000
+      () =>
+        finish(
+          new Error(`Timed out while reading local .bbmodel file "${path}".`),
+        ),
+      15_000,
     );
     const accepted = Blockbench.read(
       [path],
-      { readtype: "text", errorbox: false, extensions: ["bbmodel"] },
+      {readtype: 'text', errorbox: false, extensions: ['bbmodel']},
       (files: Filesystem.FileResult[]) => {
         const content = files[0]?.content;
-        if (typeof content !== "string") {
+        if (typeof content !== 'string') {
           finish(new Error(`Blockbench could not read text from "${path}".`));
           return;
         }
@@ -439,19 +528,21 @@ function readLocalBbmodel(path: string): Promise<string> {
         } catch (error) {
           finish(error instanceof Error ? error : new Error(String(error)));
         }
-      }
+      },
     );
     if (accepted === false) {
-      finish(new Error(`Blockbench refused to read local .bbmodel file "${path}".`));
+      finish(
+        new Error(`Blockbench refused to read local .bbmodel file "${path}".`),
+      );
     }
   });
 }
 
 function openedProjectSince(before: ReadonlySet<ModelProject>): ModelProject {
-  const opened = ModelProject.all.filter((project) => !before.has(project));
+  const opened = ModelProject.all.filter(project => !before.has(project));
   if (opened.length !== 1) {
     throw new Error(
-      `Expected Blockbench to open exactly one project tab, observed ${opened.length}.`
+      `Expected Blockbench to open exactly one project tab, observed ${opened.length}.`,
     );
   }
   return opened[0];
@@ -459,11 +550,14 @@ function openedProjectSince(before: ReadonlySet<ModelProject>): ModelProject {
 
 function sameLocalPath(first: string, second: string): boolean {
   const normalize = (value: string) =>
-    value.replace(/\\/g, "/").replace(/\/+$/, "").toLocaleLowerCase();
+    value.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase();
   return normalize(first) === normalize(second);
 }
 
-async function saveVisibleProject(project: ModelProject, path?: string): Promise<{
+async function saveVisibleProject(
+  project: ModelProject,
+  path?: string,
+): Promise<{
   path: string;
   bytes: number;
 }> {
@@ -479,8 +573,8 @@ async function saveVisibleProject(project: ModelProject, path?: string): Promise
     throw error;
   }
 
-  await new Promise<void>((resolve) => {
-    Blockbench.writeFile(targetPath, { content }, (writtenPath: string) => {
+  await new Promise<void>(resolve => {
+    Blockbench.writeFile(targetPath, {content}, (writtenPath: string) => {
       Codecs.project.afterSave(writtenPath);
       resolve();
     });

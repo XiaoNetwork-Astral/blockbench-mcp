@@ -1,42 +1,46 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
-import { createResource } from "@/lib/factories";
-import { findByResourceId, makeResourceId, makeResourceUri } from "@/lib/resourceUri";
-import { getVisibleProject } from "@/src/blockbench/projects";
+import {createResource} from '@/lib/factories';
+import {
+  findByResourceId,
+  makeResourceId,
+  makeResourceUri,
+} from '@/lib/resourceUri';
+import {getVisibleProject} from '@/src/blockbench/projects';
 
 function requireVisibleResourceProject(projectUuid: string): ModelProject {
   const visible = getVisibleProject();
-  if (!visible) throw new Error("No Blockbench project tab is visible.");
+  if (!visible) throw new Error('No Blockbench project tab is visible.');
   if (visible.uuid !== projectUuid) {
     throw new Error(
       `Resource project "${projectUuid}" is not the visible tab. ` +
-        `Select it in Blockbench and read the resource again.`
+        `Select it in Blockbench and read the resource again.`,
     );
   }
   return visible;
 }
 
 // Register projects resource using the factory pattern
-createResource("projects", {
-  uriTemplate: "projects://{id}",
-  title: "Blockbench Projects",
+createResource('projects', {
+  uriTemplate: 'projects://{id}',
+  title: 'Blockbench Projects',
   description:
     "Returns information about available projects in Blockbench. List URIs use the project's slugified name (e.g. `projects://my-character`) when unique, or `projects://<slug>~<uuid-prefix>` on collision. The read side also accepts the raw UUID or exact name. Use without an ID to list all projects.",
   async listCallback() {
     const projects = ModelProject.all;
     if (!projects || projects.length === 0) {
-      return { resources: [] };
+      return {resources: []};
     }
     return {
-      resources: projects.map((project) => ({
-        uri: makeResourceUri("projects", project, projects),
+      resources: projects.map(project => ({
+        uri: makeResourceUri('projects', project, projects),
         name: project.name || project.uuid,
-        description: `${project.format?.name ?? "Unknown format"} project${project.saved ? "" : " (unsaved)"}`,
-        mimeType: "application/json",
+        description: `${project.format?.name ?? 'Unknown format'} project${project.saved ? '' : ' (unsaved)'}`,
+        mimeType: 'application/json',
       })),
     };
   },
-  async readCallback(uri, { id }) {
+  async readCallback(uri, {id}) {
     const projects = ModelProject.all;
 
     if (!projects || projects.length === 0) {
@@ -44,8 +48,8 @@ createResource("projects", {
         contents: [
           {
             uri: uri.href,
-            text: JSON.stringify({ projects: [], count: 0 }),
-            mimeType: "application/json",
+            text: JSON.stringify({projects: [], count: 0}),
+            mimeType: 'application/json',
           },
         ],
       };
@@ -85,7 +89,7 @@ createResource("projects", {
           {
             uri: uri.href,
             text: JSON.stringify(getProjectInfo(project)),
-            mimeType: "application/json",
+            mimeType: 'application/json',
           },
         ],
       };
@@ -101,37 +105,37 @@ createResource("projects", {
             count: projects.length,
             activeProject: Project ? Project.uuid : null,
           }),
-          mimeType: "application/json",
+          mimeType: 'application/json',
         },
       ],
     };
   },
 });
 
-createResource("nodes", {
-  uriTemplate: "nodes://{project}/{id}",
-  title: "Blockbench Nodes",
+createResource('nodes', {
+  uriTemplate: 'nodes://{project}/{id}',
+  title: 'Blockbench Nodes',
   description:
-    "Returns nodes from the visible Blockbench tab. A listed URI remains valid only while its project is visible.",
+    'Returns nodes from the visible Blockbench tab. A listed URI remains valid only while its project is visible.',
   async listCallback() {
     const project = getVisibleProject();
     if (!project?.nodes_3d) {
-      return { resources: [] };
+      return {resources: []};
     }
     const nodes = Object.values(project.nodes_3d);
     return {
-      resources: nodes.map((node) => ({
+      resources: nodes.map(node => ({
         uri: `nodes://${project.uuid}/${makeResourceId(node, nodes)}`,
         name: node.name || node.uuid,
         description: `3D node in current project`,
-        mimeType: "application/json",
+        mimeType: 'application/json',
       })),
     };
   },
-  async readCallback(uri, { project: projectUuid, id }) {
+  async readCallback(uri, {project: projectUuid, id}) {
     const project = requireVisibleResourceProject(projectUuid);
     if (!project.nodes_3d) {
-      throw new Error("No nodes found in the Blockbench editor.");
+      throw new Error('No nodes found in the Blockbench editor.');
     }
 
     const nodes = Object.values(project.nodes_3d);
@@ -141,7 +145,7 @@ createResource("nodes", {
       throw new Error(`Node with ID "${id}" not found.`);
     }
 
-    const { position, rotation, scale, ...rest } = node;
+    const {position, rotation, scale, ...rest} = node;
     return {
       contents: [
         {
@@ -152,34 +156,36 @@ createResource("nodes", {
             rotation: rotation.toArray(),
             scale: scale.toArray(),
           }),
-          mimeType: "application/json",
+          mimeType: 'application/json',
         },
       ],
     };
   },
 });
 
-createResource("textures", {
-  uriTemplate: "textures://{project}/{id}",
-  title: "Blockbench Textures",
+createResource('textures', {
+  uriTemplate: 'textures://{project}/{id}',
+  title: 'Blockbench Textures',
   description:
-    "Returns textures from the visible Blockbench tab. Texture IDs and names are resolved only inside that project and ambiguity is rejected.",
+    'Returns textures from the visible Blockbench tab. Texture IDs and names are resolved only inside that project and ambiguity is rejected.',
   async listCallback() {
     const project = getVisibleProject();
     const textures = project?.textures ?? [];
     if (textures.length === 0) {
-      return { resources: [] };
+      return {resources: []};
     }
     return {
-      resources: textures.map((texture) => ({
+      resources: textures.map(texture => ({
         uri: `textures://${project!.uuid}/${makeResourceId(texture, textures)}`,
         name: texture.name || texture.uuid,
-        mimeType: "application/json",
-        description: texture.path ? `Texture from ${texture.path}` : "Embedded texture",
+        mimeType: 'application/json',
+        description: texture.path
+          ? `Texture from ${texture.path}`
+          : 'Embedded texture',
       })),
     };
   },
-  async readCallback(uri, { project: projectUuid, id }) {
+  async readCallback(uri, {project: projectUuid, id}) {
     const project = requireVisibleResourceProject(projectUuid);
     const textures = project.textures ?? [];
 
@@ -188,8 +194,8 @@ createResource("textures", {
         contents: [
           {
             uri: uri.href,
-            text: JSON.stringify({ textures: [], count: 0 }),
-            mimeType: "application/json",
+            text: JSON.stringify({textures: [], count: 0}),
+            mimeType: 'application/json',
           },
         ],
       };
@@ -197,36 +203,36 @@ createResource("textures", {
 
     // Helper to extract texture info
     const getTextureInfo = (texture: Texture) => ({
-        project_uuid: project.uuid,
-        uuid: texture.uuid,
-        name: texture.name,
-        id: texture.id,
-        width: texture.width,
-        height: texture.height,
-        frameCount: texture.frameCount,
-        // @ts-ignore - ratio property exists at runtime
-        ratio: texture.ratio,
-        path: texture.path || null,
-        folder: texture.folder || null,
-        namespace: texture.namespace || null,
-        particle: texture.particle ?? false,
-        render_mode: texture.render_mode || "default",
-        render_sides: texture.render_sides || "auto",
-        visible: texture.visible ?? true,
-        saved: texture.saved ?? false,
-        selected: texture.selected ?? false,
-        source: texture.source || null,
-      });
+      project_uuid: project.uuid,
+      uuid: texture.uuid,
+      name: texture.name,
+      id: texture.id,
+      width: texture.width,
+      height: texture.height,
+      frameCount: texture.frameCount,
+      // @ts-ignore - ratio property exists at runtime
+      ratio: texture.ratio,
+      path: texture.path || null,
+      folder: texture.folder || null,
+      namespace: texture.namespace || null,
+      particle: texture.particle ?? false,
+      render_mode: texture.render_mode || 'default',
+      render_sides: texture.render_sides || 'auto',
+      visible: texture.visible ?? true,
+      saved: texture.saved ?? false,
+      selected: texture.selected ?? false,
+      source: texture.source || null,
+    });
 
     // If ID provided, find specific texture
     if (id) {
       const numericMatches = /^\d+$/.test(id)
-        ? textures.filter((texture) => String(texture.id) === id)
+        ? textures.filter(texture => String(texture.id) === id)
         : [];
       if (numericMatches.length > 1) {
         throw new Error(
           `Texture numeric ID "${id}" is ambiguous (${numericMatches.length} matches: ` +
-            `${numericMatches.map((texture) => texture.uuid).join(", ")}). Use a UUID.`
+            `${numericMatches.map(texture => texture.uuid).join(', ')}). Use a UUID.`,
         );
       }
       const texture = numericMatches[0] ?? findByResourceId(textures, id);
@@ -240,7 +246,7 @@ createResource("textures", {
           {
             uri: uri.href,
             text: JSON.stringify(getTextureInfo(texture)),
-            mimeType: "application/json",
+            mimeType: 'application/json',
           },
         ],
       };
@@ -255,44 +261,44 @@ createResource("textures", {
             textures: textures.map(getTextureInfo),
             count: textures.length,
           }),
-          mimeType: "application/json",
+          mimeType: 'application/json',
         },
       ],
     };
   },
 });
 
-if (Plugins.installed.some((p: { id: string }) => p.id === "reference_models")) {
-createResource("reference_models", {
-    uriTemplate: "reference_models://{project}/{id}",
-    title: "Reference Models",
+if (Plugins.installed.some((p: {id: string}) => p.id === 'reference_models')) {
+  createResource('reference_models', {
+    uriTemplate: 'reference_models://{project}/{id}',
+    title: 'Reference Models',
     description:
-      "Returns reference models from the visible Blockbench tab. Requires the Reference Models plugin.",
+      'Returns reference models from the visible Blockbench tab. Requires the Reference Models plugin.',
     async listCallback() {
       const project = getVisibleProject();
       const elements = project?.elements ?? [];
       const referenceModels = elements.filter(
-        (e) => e.type === "reference_model"
+        e => e.type === 'reference_model',
       );
       if (referenceModels.length === 0) {
-        return { resources: [] };
+        return {resources: []};
       }
       return {
-        resources: referenceModels.map((model) => ({
+        resources: referenceModels.map(model => ({
           uri: `reference_models://${project!.uuid}/${makeResourceId(model, referenceModels)}`,
           name: model.name || model.uuid,
-          description: (model as { path?: string }).path
-            ? `Reference model from ${(model as { path?: string }).path}`
-            : "Reference model",
-          mimeType: "application/json",
+          description: (model as {path?: string}).path
+            ? `Reference model from ${(model as {path?: string}).path}`
+            : 'Reference model',
+          mimeType: 'application/json',
         })),
       };
     },
-    async readCallback(uri, { project: projectUuid, id }) {
+    async readCallback(uri, {project: projectUuid, id}) {
       const project = requireVisibleResourceProject(projectUuid);
       const elements = project.elements ?? [];
       const referenceModels = elements.filter(
-        (e) => e.type === "reference_model"
+        e => e.type === 'reference_model',
       );
 
       if (referenceModels.length === 0) {
@@ -300,8 +306,8 @@ createResource("reference_models", {
           contents: [
             {
               uri: uri.href,
-              text: JSON.stringify({ referenceModels: [], count: 0 }),
-              mimeType: "application/json",
+              text: JSON.stringify({referenceModels: [], count: 0}),
+              mimeType: 'application/json',
             },
           ],
         };
@@ -310,7 +316,7 @@ createResource("reference_models", {
       // Normalize Vector3-like values to [number, number, number] arrays
       const normalizeVec3 = (
         value: unknown,
-        defaultValue: [number, number, number]
+        defaultValue: [number, number, number],
       ): [number, number, number] => {
         if (!value) {
           return defaultValue;
@@ -319,12 +325,12 @@ createResource("reference_models", {
           return [Number(value[0]), Number(value[1]), Number(value[2])];
         }
         if (
-          typeof value === "object" &&
-          "x" in value &&
-          "y" in value &&
-          "z" in value
+          typeof value === 'object' &&
+          'x' in value &&
+          'y' in value &&
+          'z' in value
         ) {
-          const v = value as { x: number; y: number; z: number };
+          const v = value as {x: number; y: number; z: number};
           return [Number(v.x), Number(v.y), Number(v.z)];
         }
         return defaultValue;
@@ -363,7 +369,7 @@ createResource("reference_models", {
             {
               uri: uri.href,
               text: JSON.stringify(getReferenceModelInfo(model)),
-              mimeType: "application/json",
+              mimeType: 'application/json',
             },
           ],
         };
@@ -378,7 +384,7 @@ createResource("reference_models", {
               referenceModels: referenceModels.map(getReferenceModelInfo),
               count: referenceModels.length,
             }),
-            mimeType: "application/json",
+            mimeType: 'application/json',
           },
         ],
       };

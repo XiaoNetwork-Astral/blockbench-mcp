@@ -1,14 +1,18 @@
-import { z } from "zod";
-import type { IMCPTool, IMCPPrompt, IMCPResource, StatusType } from "@/types";
-import { ResourceTemplate, type McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import { assertProjectMayBeMutated } from "@/lib/projectAccess";
-import { auditManager } from "@/lib/audit";
+import {z} from 'zod';
+import type {IMCPTool, IMCPPrompt, IMCPResource, StatusType} from '@/types';
+import {
+  ResourceTemplate,
+  type McpServer,
+  type CallToolResult,
+} from '@modelcontextprotocol/server';
+import {assertProjectMayBeMutated} from '@/lib/projectAccess';
+import {auditManager} from '@/lib/audit';
 import {
   captureUndoEditToken,
   rollbackUndoEditStartedAfter,
-} from "@/lib/undoSafety";
-import { getVisibleProject } from "@/src/blockbench/projects";
-import { runMutation } from "@/src/runtime/mutationQueue";
+} from '@/lib/undoSafety';
+import {getVisibleProject} from '@/src/blockbench/projects';
+import {runMutation} from '@/src/runtime/mutationQueue';
 
 /**
  * Declarative tool spec for documentation and registration.
@@ -18,7 +22,7 @@ export interface ToolSpec<T extends z.ZodObject = z.ZodObject> {
   name: string;
   description: string;
   /** Whether the tool needs the visible Blockbench project. Defaults to required. */
-  project?: "required" | "optional" | "none";
+  project?: 'required' | 'optional' | 'none';
   /** Set false for project navigation or metadata changes that remain available while locked. */
   writableProject?: boolean;
   annotations?: {
@@ -78,13 +82,16 @@ type ToolResult = string | CallToolResult;
 
 /** One typed definition drives execution, discovery, and documentation. */
 export interface ToolDefinition extends ToolSpec {
-  execute(args: Record<string, unknown>, context: ToolContext): Promise<ToolResult>;
+  execute(
+    args: Record<string, unknown>,
+    context: ToolContext,
+  ): Promise<ToolResult>;
 }
 
 export function defineTool<T extends z.ZodObject>(
   definition: ToolSpec<T> & {
     execute: (args: z.infer<T>, context: ToolContext) => Promise<ToolResult>;
-  }
+  },
 ): ToolDefinition {
   return definition;
 }
@@ -95,9 +102,9 @@ export function defineTool<T extends z.ZodObject>(
 const toolDefinitions: Record<string, ToolDefinition> = {};
 
 function normalizeToolResult(result: ToolResult): CallToolResult {
-  if (typeof result === "string") {
+  if (typeof result === 'string') {
     return {
-      content: [{ type: "text", text: result }],
+      content: [{type: 'text', text: result}],
     };
   }
   return result;
@@ -106,20 +113,22 @@ function normalizeToolResult(result: ToolResult): CallToolResult {
 async function invokeTool(
   name: string,
   toolDef: ToolDefinition,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
 ): Promise<CallToolResult> {
   const readOnly = toolDef.annotations?.readOnlyHint === true;
   const operationName = name;
-  const project = toolDef.project === "none" ? null : getVisibleProject();
-  if ((toolDef.project ?? "required") === "required" && !project) {
-    throw new Error(`Tool "${operationName}" requires an open Blockbench project.`);
+  const project = toolDef.project === 'none' ? null : getVisibleProject();
+  if ((toolDef.project ?? 'required') === 'required' && !project) {
+    throw new Error(
+      `Tool "${operationName}" requires an open Blockbench project.`,
+    );
   }
 
   const execute = async (): Promise<CallToolResult> => {
     if (project && getVisibleProject() !== project) {
       throw new Error(
         `The visible Blockbench tab changed before tool "${operationName}" could run. ` +
-        "No changes were made; call the tool again for the tab that is visible now."
+          'No changes were made; call the tool again for the tab that is visible now.',
       );
     }
 
@@ -156,9 +165,9 @@ async function invokeTool(
 
 export function registerToolOnServer(
   server: McpServer,
-  toolDef: ToolDefinition
+  toolDef: ToolDefinition,
 ): void {
-  const { name } = toolDef;
+  const {name} = toolDef;
   server.registerTool(
     name,
     {
@@ -168,13 +177,13 @@ export function registerToolOnServer(
       outputSchema: toolDef.outputSchema,
       annotations: toolDef.annotations,
     },
-    (args) => invokeTool(name, toolDef, args)
+    args => invokeTool(name, toolDef, args),
   );
 }
 
 /** Store one catalog entry for registration on each stateless request server. */
 export function createTool(tool: ToolDefinition) {
-  const { name } = tool;
+  const {name} = tool;
   if (tools[name] || toolDefinitions[name]) {
     throw new Error(`Tool with name "${name}" already exists.`);
   }
@@ -210,13 +219,21 @@ interface ResourceDefinition {
     description?: string;
   };
   listCallback?: () => Promise<{
-    resources: Array<{ uri: string; name: string; description?: string; mimeType?: string }>;
+    resources: Array<{
+      uri: string;
+      name: string;
+      description?: string;
+      mimeType?: string;
+    }>;
   }>;
   readCallback: (
     uri: URL,
-    variables: Record<string, string>
+    variables: Record<string, string>,
   ) => Promise<{
-    contents: Array<{ uri: string; text: string; mimeType?: string } | { uri: string; blob: string; mimeType?: string }>;
+    contents: Array<
+      | {uri: string; text: string; mimeType?: string}
+      | {uri: string; blob: string; mimeType?: string}
+    >;
   }>;
 }
 
@@ -225,21 +242,24 @@ const resourceDefinitions: Record<string, ResourceDefinition> = {};
 function registerResourceDefinition(
   server: McpServer,
   name: string,
-  definition: ResourceDefinition
+  definition: ResourceDefinition,
 ): void {
   server.registerResource(
     name,
-    new ResourceTemplate(definition.uriTemplate, { list: definition.listCallback }),
+    new ResourceTemplate(definition.uriTemplate, {
+      list: definition.listCallback,
+    }),
     definition.metadata,
-    (uri, variables) => definition.readCallback(
-      uri,
-      Object.fromEntries(
-        Object.entries(variables).map(([key, value]) => [
-          key,
-          Array.isArray(value) ? value[0] ?? "" : value,
-        ])
-      )
-    )
+    (uri, variables) =>
+      definition.readCallback(
+        uri,
+        Object.fromEntries(
+          Object.entries(variables).map(([key, value]) => [
+            key,
+            Array.isArray(value) ? (value[0] ?? '') : value,
+          ]),
+        ),
+      ),
   );
 }
 
@@ -261,15 +281,23 @@ export function createResource(
     title?: string;
     description: string;
     listCallback?: () => Promise<{
-      resources: Array<{ uri: string; name: string; description?: string; mimeType?: string }>;
+      resources: Array<{
+        uri: string;
+        name: string;
+        description?: string;
+        mimeType?: string;
+      }>;
     }>;
     readCallback: (
       uri: URL,
-      variables: Record<string, string>
+      variables: Record<string, string>,
     ) => Promise<{
-      contents: Array<{ uri: string; text: string; mimeType?: string } | { uri: string; blob: string; mimeType?: string }>;
+      contents: Array<
+        | {uri: string; text: string; mimeType?: string}
+        | {uri: string; blob: string; mimeType?: string}
+      >;
     }>;
-  }
+  },
 ) {
   if (resources[name]) {
     throw new Error(`Resource with name "${name}" already exists.`);
@@ -306,8 +334,8 @@ export function registerResourcesOnServer(server: McpServer) {
 }
 
 interface PromptMessage {
-  role: "user" | "assistant";
-  content: { type: "text"; text: string };
+  role: 'user' | 'assistant';
+  content: {type: 'text'; text: string};
 }
 
 interface PromptDefinition {
@@ -324,7 +352,7 @@ const promptDefinitions: Record<string, PromptDefinition> = {};
 function registerPromptDefinition(
   server: McpServer,
   name: string,
-  definition: PromptDefinition
+  definition: PromptDefinition,
 ): void {
   server.registerPrompt(
     name,
@@ -333,7 +361,7 @@ function registerPromptDefinition(
       description: definition.description,
       argsSchema: definition.argsSchema,
     },
-    definition.generate
+    definition.generate,
   );
 }
 
@@ -347,10 +375,10 @@ export function createPrompt<T extends z.ZodRawShape>(
     description: string;
     argsSchema: z.ZodObject<T>;
     generate: (
-      args: z.infer<z.ZodObject<T>>
-    ) => { messages: PromptMessage[] } | Promise<{ messages: PromptMessage[] }>;
+      args: z.infer<z.ZodObject<T>>,
+    ) => {messages: PromptMessage[]} | Promise<{messages: PromptMessage[]}>;
   },
-  status: IMCPPrompt["status"] = "stable"
+  status: IMCPPrompt['status'] = 'stable',
 ) {
   if (prompts[name]) {
     throw new Error(`Prompt with name "${name}" already exists.`);
@@ -361,7 +389,7 @@ export function createPrompt<T extends z.ZodRawShape>(
     title: prompt.title ?? prompt.description,
     description: prompt.description,
     argsSchema,
-    generate: async (args) => prompt.generate(args as z.infer<z.ZodObject<T>>),
+    generate: async args => prompt.generate(args as z.infer<z.ZodObject<T>>),
   };
   promptDefinitions[name] = promptDef;
 

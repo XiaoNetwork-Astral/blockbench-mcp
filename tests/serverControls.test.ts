@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { serverControlsSetup, serverControlsTeardown } from "@/ui/serverControls";
+import {afterEach, describe, expect, test} from 'bun:test';
+import {serverControlsSetup, serverControlsTeardown} from '@/ui/serverControls';
 
 const originalGlobals = new Map<string, unknown>();
 
 function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name)) originalGlobals.set(name, (globalThis as any)[name]);
+  if (!originalGlobals.has(name))
+    originalGlobals.set(name, (globalThis as any)[name]);
   (globalThis as any)[name] = value;
 }
 
@@ -13,7 +14,7 @@ class FakeAction {
 
   constructor(
     public readonly id: string,
-    public readonly options: Record<string, unknown>
+    public readonly options: Record<string, unknown>,
   ) {}
 
   delete(): void {
@@ -51,21 +52,24 @@ afterEach(() => {
   originalGlobals.clear();
 });
 
-describe("Blockbench Tools menu server controls", () => {
-  test("registers stateless server actions and removes them on teardown", async () => {
+describe('Blockbench Tools menu server controls', () => {
+  test('registers stateless server actions and removes them on teardown', async () => {
     const actions: FakeAction[] = [];
     const dialogs: FakeDialog[] = [];
     let starts = 0;
     let stops = 0;
 
-    replaceGlobal("Action", FakeAction);
-    replaceGlobal("Dialog", class extends FakeDialog {
-      constructor(options: Record<string, unknown>) {
-        super(options);
-        dialogs.push(this);
-      }
-    });
-    replaceGlobal("MenuBar", {
+    replaceGlobal('Action', FakeAction);
+    replaceGlobal(
+      'Dialog',
+      class extends FakeDialog {
+        constructor(options: Record<string, unknown>) {
+          super(options);
+          dialogs.push(this);
+        }
+      },
+    );
+    replaceGlobal('MenuBar', {
       menus: {
         tools: {
           addAction(action: FakeAction) {
@@ -74,10 +78,10 @@ describe("Blockbench Tools menu server controls", () => {
         },
       },
     });
-    replaceGlobal("tl", (key: string) =>
-      key === "mcp.server_controls.authentication_disabled" ? "Disabled" : key
+    replaceGlobal('tl', (key: string) =>
+      key === 'mcp.server_controls.authentication_disabled' ? 'Disabled' : key,
     );
-    replaceGlobal("Blockbench", {
+    replaceGlobal('Blockbench', {
       showQuickMessage() {},
       showMessageBox() {},
     });
@@ -90,16 +94,16 @@ describe("Blockbench Tools menu server controls", () => {
         stops += 1;
       },
       getStatus: () => ({
-        state: "running",
-        url: "http://127.0.0.1:3000/bb-mcp",
+        state: 'running',
+        url: 'http://127.0.0.1:3000/bb-mcp',
         authenticationEnabled: false,
       }),
     });
 
-    expect(actions.map((action) => action.id)).toEqual([
-      "blockbench_mcp_start_server",
-      "blockbench_mcp_stop_server",
-      "blockbench_mcp_show_server_status",
+    expect(actions.map(action => action.id)).toEqual([
+      'blockbench_mcp_start_server',
+      'blockbench_mcp_stop_server',
+      'blockbench_mcp_show_server_status',
     ]);
 
     (actions[0].options.click as () => void)();
@@ -111,16 +115,16 @@ describe("Blockbench Tools menu server controls", () => {
     expect(stops).toBe(1);
     expect(dialogs).toHaveLength(1);
     expect(dialogs[0].shown).toBe(true);
-    const lines = (dialogs[0].options.lines as string[]).join("\n");
-    expect(lines).toContain("http://127.0.0.1:3000/bb-mcp");
-    expect(lines).toContain(">Disabled</span>");
-    expect(lines).not.toContain("Disabled (warning)");
-    expect(lines).toContain("color: var(--color-warning, #f0a020)");
-    expect(lines).not.toContain("status_sessions");
-    expect(lines).toContain("display: grid");
+    const lines = (dialogs[0].options.lines as string[]).join('\n');
+    expect(lines).toContain('http://127.0.0.1:3000/bb-mcp');
+    expect(lines).toContain('>Disabled</span>');
+    expect(lines).not.toContain('Disabled (warning)');
+    expect(lines).toContain('color: var(--color-warning, #f0a020)');
+    expect(lines).not.toContain('status_sessions');
+    expect(lines).toContain('display: grid');
 
     serverControlsTeardown();
-    expect(actions.every((action) => action.deleted)).toBe(true);
+    expect(actions.every(action => action.deleted)).toBe(true);
     expect(dialogs[0].deleted).toBe(true);
   });
 });

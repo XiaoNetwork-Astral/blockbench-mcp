@@ -1,71 +1,76 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
-import { z } from "zod";
-import { defineTool, type ToolDefinition } from "@/lib/factories";
-import { STATUS_EXPERIMENTAL } from "@/lib/constants";
-import { captureScreenshot } from "@/lib/util";
-import { displaySlotEnum, vec3 } from "@/lib/zodObjects";
+import {z} from 'zod';
+import {defineTool, type ToolDefinition} from '@/lib/factories';
+import {STATUS_EXPERIMENTAL} from '@/lib/constants';
+import {captureScreenshot} from '@/lib/util';
+import {displaySlotEnum, vec3} from '@/lib/zodObjects';
 
 export const getDisplayTransformParameters = z.object({
   slot: displaySlotEnum
     .optional()
-    .describe("Display slot to read. Omit to return all populated slots."),
+    .describe('Display slot to read. Omit to return all populated slots.'),
 });
 
 export const setDisplayTransformParameters = z.object({
-  slot: displaySlotEnum.describe("Display slot to modify."),
+  slot: displaySlotEnum.describe('Display slot to modify.'),
   translation: vec3(
-    "Translation offset as [x, y, z] in Minecraft display units."
+    'Translation offset as [x, y, z] in Minecraft display units.',
   ).optional(),
-  rotation: vec3("Rotation in degrees as [x, y, z].").optional(),
-  scale: vec3("Scale factor as [x, y, z].").optional(),
-  rotation_pivot: vec3("Rotation pivot as [x, y, z].").optional(),
-  scale_pivot: vec3("Scale pivot as [x, y, z].").optional(),
+  rotation: vec3('Rotation in degrees as [x, y, z].').optional(),
+  scale: vec3('Scale factor as [x, y, z].').optional(),
+  rotation_pivot: vec3('Rotation pivot as [x, y, z].').optional(),
+  scale_pivot: vec3('Scale pivot as [x, y, z].').optional(),
   mirror: z
     .array(z.boolean())
     .length(3)
     .optional()
-    .describe("Per-axis mirror flags as [x, y, z]."),
+    .describe('Per-axis mirror flags as [x, y, z].'),
   reset: z
     .boolean()
     .optional()
     .default(false)
     .describe(
-      "Reset the slot to its identity transform before applying supplied fields."
+      'Reset the slot to its identity transform before applying supplied fields.',
     ),
 });
 
 export const enterDisplayModeParameters = z.object({
-  slot: displaySlotEnum.describe("Display slot to activate."),
+  slot: displaySlotEnum.describe('Display slot to activate.'),
   reference: z
     .string()
     .min(1)
     .optional()
     .describe(
-      "Optional live reference model name, such as player, zombie, armor_stand, or block."
+      'Optional live reference model name, such as player, zombie, armor_stand, or block.',
     ),
 });
 
 export const displayTools: ToolDefinition[] = [
   defineTool({
-    name: "get_display_transform",
-    description: "Reads Java Edition display transforms from Project.display_settings. Returns one slot or every populated slot without modifying the model.",
+    name: 'get_display_transform',
+    description:
+      'Reads Java Edition display transforms from Project.display_settings. Returns one slot or every populated slot without modifying the model.',
     annotations: {
-      title: "Get Display Transform",
+      title: 'Get Display Transform',
       readOnlyHint: true,
     },
     parameters: getDisplayTransformParameters,
     status: STATUS_EXPERIMENTAL,
-    async execute({ slot }, { project }) {
+    async execute({slot}, {project}) {
       const target = project!;
       const settings = getDisplaySettings(target);
       if (slot) {
         const displaySlot = settings[slot];
-        return JSON.stringify({
-          slot,
-          present: Boolean(displaySlot),
-          transform: displaySlot ? serializeDisplaySlot(displaySlot) : null,
-        }, null, 2);
+        return JSON.stringify(
+          {
+            slot,
+            present: Boolean(displaySlot),
+            transform: displaySlot ? serializeDisplaySlot(displaySlot) : null,
+          },
+          null,
+          2,
+        );
       }
       const slots = Object.entries(settings)
         .sort(([left], [right]) => left.localeCompare(right))
@@ -73,44 +78,51 @@ export const displayTools: ToolDefinition[] = [
           slot: id,
           transform: serializeDisplaySlot(displaySlot),
         }));
-      return JSON.stringify({
-        format_supports_display: Boolean(target.format.display_mode),
-        populated_count: slots.length,
-        slots,
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          format_supports_display: Boolean(target.format.display_mode),
+          populated_count: slots.length,
+          slots,
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "set_display_transform",
-    description: "Writes one Java Edition display transform with complete Undo and audit coverage. This changes exported model data and requires a format with display-mode support.",
+    name: 'set_display_transform',
+    description:
+      'Writes one Java Edition display transform with complete Undo and audit coverage. This changes exported model data and requires a format with display-mode support.',
     annotations: {
-      title: "Set Display Transform",
+      title: 'Set Display Transform',
       destructiveHint: true,
     },
     parameters: setDisplayTransformParameters,
     status: STATUS_EXPERIMENTAL,
-    async execute(args, { project }) {
+    async execute(args, {project}) {
       const target = project!;
       const settings = getDisplaySettings(target);
       assertDisplayModeSupported(target);
       assertRuntimeSlotAvailable(args.slot);
       if (!hasDisplayTransformChange(args)) {
-        throw new Error("No display transform change was requested. Supply reset=true or at least one transform field.");
+        throw new Error(
+          'No display transform change was requested. Supply reset=true or at least one transform field.',
+        );
       }
-      Undo.initEdit({ display_slots: [args.slot] });
+      Undo.initEdit({display_slots: [args.slot]});
       let displaySlot = settings[args.slot];
       if (!displaySlot) {
         displaySlot = new DisplaySlot(args.slot, {});
         settings[args.slot] = displaySlot;
       }
-      if (args.reset)
-        displaySlot.default();
+      if (args.reset) displaySlot.default();
       const data: DisplaySlotOptions = {
         ...(args.translation && {
           translation: args.translation as ArrayVector3,
         }),
-        ...(args.rotation && { rotation: args.rotation as ArrayVector3 }),
-        ...(args.scale && { scale: args.scale as ArrayVector3 }),
+        ...(args.rotation && {rotation: args.rotation as ArrayVector3}),
+        ...(args.scale && {scale: args.scale as ArrayVector3}),
         ...(args.rotation_pivot && {
           rotation_pivot: args.rotation_pivot as ArrayVector3,
         }),
@@ -118,37 +130,39 @@ export const displayTools: ToolDefinition[] = [
           scale_pivot: args.scale_pivot as ArrayVector3,
         }),
         ...(args.mirror && {
-          mirror: args.mirror as [
-            boolean,
-            boolean,
-            boolean
-          ],
+          mirror: args.mirror as [boolean, boolean, boolean],
         }),
       };
       displaySlot.extend(data);
       displaySlot.update();
       Canvas.updateAll();
-      Undo.finishEdit("Agent set display transform", {
+      Undo.finishEdit('Agent set display transform', {
         display_slots: [args.slot],
       });
-      return JSON.stringify({
-        slot: args.slot,
-        reset: args.reset,
-        transform: serializeDisplaySlot(displaySlot),
-      }, null, 2);
-    }
+      return JSON.stringify(
+        {
+          slot: args.slot,
+          reset: args.reset,
+          transform: serializeDisplaySlot(displaySlot),
+        },
+        null,
+        2,
+      );
+    },
   }),
+
   defineTool({
-    name: "enter_display_mode",
-    description: "Switches the editor preview to a display slot, optionally loads a validated reference model, and returns a screenshot for multi-view fit checks. It does not change exported transform data.",
+    name: 'enter_display_mode',
+    description:
+      'Switches the editor preview to a display slot, optionally loads a validated reference model, and returns a screenshot for multi-view fit checks. It does not change exported transform data.',
     writableProject: false,
     annotations: {
-      title: "Enter Display Mode",
+      title: 'Enter Display Mode',
       destructiveHint: false,
     },
     parameters: enterDisplayModeParameters,
     status: STATUS_EXPERIMENTAL,
-    async execute({ slot, reference }, context) {
+    async execute({slot, reference}, context) {
       assertDisplayModeSupported(context.project!);
       assertRuntimeSlotAvailable(slot);
       const referenceModel = reference
@@ -165,29 +179,32 @@ export const displayTools: ToolDefinition[] = [
       const notes: string[] = [];
       if (!modes.display) {
         const selectDisplay = modes.options?.display?.select;
-        if (typeof selectDisplay !== "function") {
-          throw new Error("Display mode is supported by the format but unavailable in this Blockbench build.");
+        if (typeof selectDisplay !== 'function') {
+          throw new Error(
+            'Display mode is supported by the format but unavailable in this Blockbench build.',
+          );
         }
         selectDisplay.call(modes.options?.display);
-        notes.push("Entered display mode.");
-      }
-      else {
-        notes.push("Already in display mode.");
+        notes.push('Entered display mode.');
+      } else {
+        notes.push('Already in display mode.');
       }
       notes.push(`Activated slot "${slot}" via ${activateDisplaySlot(slot)}.`);
       if (reference && referenceModel) {
         referenceModel.load?.();
         notes.push(`Loaded reference "${reference}".`);
       }
-      const screenshot = await captureScreenshot({ workingProject: context.project });
+      const screenshot = await captureScreenshot({
+        workingProject: context.project,
+      });
       return {
         content: [
-          { type: "text" as const, text: notes.join(" ") },
+          {type: 'text' as const, text: notes.join(' ')},
           ...screenshot.content,
         ],
       };
-    }
-  })
+    },
+  }),
 ];
 
 type DisplaySettings = Record<string, DisplaySlot>;
@@ -228,15 +245,15 @@ function getDisplaySettings(project: ModelProject): DisplaySettings {
 function assertDisplayModeSupported(project: ModelProject): void {
   if (!project.format.display_mode) {
     throw new Error(
-      "The active format does not support display transforms. Use a Java Block/Item or another format with display mode enabled."
+      'The active format does not support display transforms. Use a Java Block/Item or another format with display mode enabled.',
     );
   }
 }
 
 function assertRuntimeSlotAvailable(slot: string): void {
-  if (typeof DisplayMode === "undefined") {
+  if (typeof DisplayMode === 'undefined') {
     throw new Error(
-      "Display mode is supported by the format but unavailable in this Blockbench build."
+      'Display mode is supported by the format but unavailable in this Blockbench build.',
     );
   }
   const runtime = DisplayMode as unknown as DisplayModeRuntime;
@@ -247,13 +264,13 @@ function assertRuntimeSlotAvailable(slot: string): void {
   ) {
     throw new Error(
       `Display slot "${slot}" is unavailable in this Blockbench build. ` +
-      `Available slots: ${runtime.slots.join(", ")}.`
+        `Available slots: ${runtime.slots.join(', ')}.`,
     );
   }
 }
 
 function getReferenceModelOrThrow(
-  reference: string
+  reference: string,
 ): DisplayReferenceModelRuntime {
   const references = (
     globalThis as unknown as {
@@ -261,10 +278,10 @@ function getReferenceModelOrThrow(
     }
   ).displayReferenceObjects?.refmodels;
   const model = references?.[reference];
-  if (!model || typeof model.load !== "function") {
+  if (!model || typeof model.load !== 'function') {
     throw new Error(
       `Display reference "${reference}" is unavailable. Available references: ` +
-      `${references ? Object.keys(references).sort().join(", ") : "none"}.`
+        `${references ? Object.keys(references).sort().join(', ') : 'none'}.`,
     );
   }
   return model;
@@ -272,25 +289,25 @@ function getReferenceModelOrThrow(
 
 function activateDisplaySlot(slot: string): string {
   const runtime = DisplayMode as unknown as DisplayModeRuntime;
-  if (typeof runtime.load === "function") {
+  if (typeof runtime.load === 'function') {
     runtime.load(slot);
-    return "DisplayMode.load";
+    return 'DisplayMode.load';
   }
 
   const loadDisp = (
-    globalThis as unknown as { loadDisp?: (slot: string) => void }
+    globalThis as unknown as {loadDisp?: (slot: string) => void}
   ).loadDisp;
-  if (typeof loadDisp === "function") {
+  if (typeof loadDisp === 'function') {
     loadDisp(slot);
-    return "loadDisp";
+    return 'loadDisp';
   }
 
   runtime.display_slot = slot;
-  return "DisplayMode.display_slot";
+  return 'DisplayMode.display_slot';
 }
 
 export function hasDisplayTransformChange(
-  args: z.infer<typeof setDisplayTransformParameters>
+  args: z.infer<typeof setDisplayTransformParameters>,
 ): boolean {
   return Boolean(
     args.reset ||
@@ -299,6 +316,6 @@ export function hasDisplayTransformChange(
     args.scale ||
     args.rotation_pivot ||
     args.scale_pivot ||
-    args.mirror
+    args.mirror,
   );
 }

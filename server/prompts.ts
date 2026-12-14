@@ -1,34 +1,36 @@
-import { z } from "zod";
-import { createPrompt, prompts } from "@/lib/factories";
-import { getPromptContent } from "@/lib/promptLoader";
+import {z} from 'zod';
+import {createPrompt, prompts} from '@/lib/factories';
+import {getPromptContent} from '@/lib/promptLoader';
 
-createPrompt("model_creation_strategy", {
-  title: "Model Creation Strategy",
+createPrompt('model_creation_strategy', {
+  title: 'Model Creation Strategy',
   description:
-    "A staged Blockbench modeling workflow with explicit hierarchy, multi-view spatial checks, and human review checkpoints.",
+    'A staged Blockbench modeling workflow with explicit hierarchy, multi-view spatial checks, and human review checkpoints.',
   argsSchema: z.object({
-    format: z.enum(["java_block", "bedrock"]).optional(),
-    approach: z.enum(["incremental", "import"]).default("incremental"),
+    format: z.enum(['java_block', 'bedrock']).optional(),
+    approach: z.enum(['incremental', 'import']).default('incremental'),
   }),
-  async generate({ format, approach }) {
+  async generate({format, approach}) {
     const result: string[] = [];
 
-    if (format === "java_block") {
-      result.push(getPromptContent("java_block"));
+    if (format === 'java_block') {
+      result.push(getPromptContent('java_block'));
     }
 
-    if (format === "bedrock") {
-      result.push(getPromptContent("bedrock_block"));
+    if (format === 'bedrock') {
+      result.push(getPromptContent('bedrock_block'));
     }
 
-    if (approach === "import") {
-      result.push(getPromptContent("model_creation_import"));
+    if (approach === 'import') {
+      result.push(getPromptContent('model_creation_import'));
     } else {
-      result.push(getPromptContent("model_creation_incremental"));
+      result.push(getPromptContent('model_creation_incremental'));
     }
 
     return {
-      messages: [{ role: "user", content: { type: "text", text: result.join("\n") } }],
+      messages: [
+        {role: 'user', content: {type: 'text', text: result.join('\n')}},
+      ],
     };
   },
 });

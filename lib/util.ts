@@ -1,16 +1,16 @@
-import type * as Three from "three";
-import { getVisibleProject } from "@/src/blockbench/projects";
-import type { McpCameraState } from "@/src/blockbench/camera";
-import { resolveUniqueReference } from "@/lib/modelSafety";
+import type * as Three from 'three';
+import {getVisibleProject} from '@/src/blockbench/projects';
+import type {McpCameraState} from '@/src/blockbench/camera';
+import {resolveUniqueReference} from '@/lib/modelSafety';
 import {
   applyPreviewVisibilityToClone,
   type McpPreviewState,
-} from "@/lib/previewState";
+} from '@/lib/previewState';
 
-type ThreeApi = typeof import("three");
+type ThreeApi = typeof import('three');
 
 function getThreeApi(): ThreeApi {
-  return (globalThis as typeof globalThis & { THREE: ThreeApi }).THREE;
+  return (globalThis as typeof globalThis & {THREE: ThreeApi}).THREE;
 }
 
 /**
@@ -22,15 +22,16 @@ function getThreeApi(): ThreeApi {
  * @returns Formatted MCP tool result with image content
  */
 export function imageContent(
-  dataOrOptions: string | { url: string },
-  mimeType: string = "image/png"
-): { content: Array<{ type: "image"; data: string; mimeType: string }> } {
+  dataOrOptions: string | {url: string},
+  mimeType: string = 'image/png',
+): {content: Array<{type: 'image'; data: string; mimeType: string}>} {
   // Handle object with url property
-  const data = typeof dataOrOptions === "string" ? dataOrOptions : dataOrOptions.url;
+  const data =
+    typeof dataOrOptions === 'string' ? dataOrOptions : dataOrOptions.url;
   let base64Data = data;
 
   // If it's a data URL, extract the base64 part
-  if (data.startsWith("data:")) {
+  if (data.startsWith('data:')) {
     const matches = data.match(/^data:([^;]+);base64,(.+)$/);
     if (matches) {
       mimeType = matches[1] || mimeType;
@@ -41,7 +42,7 @@ export function imageContent(
   return {
     content: [
       {
-        type: "image" as const,
+        type: 'image' as const,
         data: base64Data,
         mimeType,
       },
@@ -56,32 +57,34 @@ export function getProjectTextures(): Texture[] {
 
 export function getProjectTexture(id: string): Texture | null {
   const textures = getProjectTextures();
-  const uuidMatches = textures.filter((texture) => texture.uuid === id);
+  const uuidMatches = textures.filter(texture => texture.uuid === id);
   if (uuidMatches.length === 1) return uuidMatches[0];
   if (uuidMatches.length > 1) {
     throw new Error(
       `Texture UUID "${id}" is duplicated in the current project. ` +
-        "Stop editing and repair the project before continuing."
+        'Stop editing and repair the project before continuing.',
     );
   }
 
   if (/^\d+$/.test(id)) {
-    const numericMatches = textures.filter((texture) => String(texture.id) === id);
+    const numericMatches = textures.filter(
+      texture => String(texture.id) === id,
+    );
     if (numericMatches.length === 1) return numericMatches[0];
     if (numericMatches.length > 1) {
       throw new Error(
         `Texture numeric ID "${id}" is ambiguous (${numericMatches.length} matches: ` +
-          `${numericMatches.map((texture) => texture.uuid).join(", ")}). Use an exact UUID.`
+          `${numericMatches.map(texture => texture.uuid).join(', ')}). Use an exact UUID.`,
       );
     }
   }
 
-  const nameMatches = textures.filter((texture) => texture.name === id);
+  const nameMatches = textures.filter(texture => texture.name === id);
   if (nameMatches.length === 1) return nameMatches[0];
   if (nameMatches.length > 1) {
     throw new Error(
       `Texture name "${id}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map((texture) => texture.uuid).join(", ")}). Use an exact UUID.`
+        `${nameMatches.map(texture => texture.uuid).join(', ')}). Use an exact UUID.`,
     );
   }
   return null;
@@ -95,7 +98,7 @@ export function assertFaceTextureAssignmentSupported(texture: Texture): void {
     throw new Error(
       `Format "${Format.id}" uses one project texture, so faces cannot use ` +
         `"${texture.name}" (${texture.uuid}) while another texture is the default. ` +
-        "Consolidate the model into one atlas or make this texture the project default first."
+        'Consolidate the model into one atlas or make this texture the project default first.',
     );
   }
 }
@@ -111,20 +114,22 @@ type MutableBarItem = {
 export function setBarItemValue(id: string, value: unknown): void {
   const item = (BarItems as unknown as Record<string, MutableBarItem>)[id];
   if (!item) throw new Error(`Blockbench toolbar item "${id}" is unavailable.`);
-  if (typeof item.set === "function") {
+  if (typeof item.set === 'function') {
     item.set(value);
     return;
   }
-  if ("value" in item) {
+  if ('value' in item) {
     item.value = value;
     item.update?.();
     return;
   }
-  if (typeof item.change === "function") {
+  if (typeof item.change === 'function') {
     item.change(value);
     return;
   }
-  throw new Error(`Blockbench toolbar item "${id}" does not expose a value mutator.`);
+  throw new Error(
+    `Blockbench toolbar item "${id}" does not expose a value mutator.`,
+  );
 }
 
 /**
@@ -140,7 +145,7 @@ export function getAndActivateTexture(id?: string): Texture {
     const active = Texture.selected ?? Texture.getDefault();
     if (!active) {
       throw new Error(
-        "No texture available. Use create_texture first, or pass texture_id explicitly."
+        'No texture available. Use create_texture first, or pass texture_id explicitly.',
       );
     }
     if (Texture.selected?.uuid !== active.uuid) {
@@ -152,7 +157,7 @@ export function getAndActivateTexture(id?: string): Texture {
   const texture = getProjectTexture(id);
   if (!texture) {
     throw new Error(
-      `Texture "${id}" not found. Use list_textures to see available textures.`
+      `Texture "${id}" not found. Use list_textures to see available textures.`,
     );
   }
   // Blockbench paint tools operate on Texture.selected, so activating the
@@ -182,7 +187,8 @@ function getOutlinerCandidates(): Array<OutlinerElement | Group> {
     if (seen.has(candidate)) return;
     seen.add(candidate);
     candidates.push(candidate);
-    const children = (node as OutlinerNode & { children?: OutlinerNode[] }).children;
+    const children = (node as OutlinerNode & {children?: OutlinerNode[]})
+      .children;
     if (Array.isArray(children)) children.forEach(visit);
   };
   for (const node of Outliner.root ?? []) visit(node);
@@ -197,26 +203,26 @@ function getOutlinerCandidates(): Array<OutlinerElement | Group> {
 
 export function findGroupOrThrow(name: string): Group {
   const groups = getOutlinerCandidates().filter(
-    (candidate): candidate is Group => candidate instanceof Group
+    (candidate): candidate is Group => candidate instanceof Group,
   );
   const uuidMatches = groups.filter((group: Group) => group.uuid === name);
   if (uuidMatches.length === 1) return uuidMatches[0];
   if (uuidMatches.length > 1) {
     throw new Error(
       `Bone/group UUID "${name}" is duplicated in the current project. ` +
-        "Stop editing and repair the project before continuing."
+        'Stop editing and repair the project before continuing.',
     );
   }
   const nameMatches = groups.filter((group: Group) => group.name === name);
   if (nameMatches.length > 1) {
     throw new Error(
       `Bone/group name "${name}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map((group: Group) => group.uuid).join(", ")}). Use an exact UUID.`
+        `${nameMatches.map((group: Group) => group.uuid).join(', ')}). Use an exact UUID.`,
     );
   }
   if (nameMatches.length === 0) {
     throw new Error(
-      `Bone/group "${name}" not found. Use list_outline to see available groups and bones.`
+      `Bone/group "${name}" not found. Use list_outline to see available groups and bones.`,
     );
   }
   return nameMatches[0];
@@ -234,19 +240,19 @@ export function findMeshOrThrow(id: string): Mesh {
   if (uuidMatches.length > 1) {
     throw new Error(
       `Mesh UUID "${id}" is duplicated in the current project. ` +
-        "Stop editing and repair the project before continuing."
+        'Stop editing and repair the project before continuing.',
     );
   }
   const nameMatches = Mesh.all.filter((mesh: Mesh) => mesh.name === id);
   if (nameMatches.length > 1) {
     throw new Error(
       `Mesh name "${id}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map((mesh: Mesh) => mesh.uuid).join(", ")}). Use an exact UUID.`
+        `${nameMatches.map((mesh: Mesh) => mesh.uuid).join(', ')}). Use an exact UUID.`,
     );
   }
   if (nameMatches.length === 0) {
     throw new Error(
-      `Mesh "${id}" not found. Use list_outline to see available meshes.`
+      `Mesh "${id}" not found. Use list_outline to see available meshes.`,
     );
   }
   return nameMatches[0];
@@ -260,23 +266,23 @@ export function findMeshOrThrow(id: string): Mesh {
  */
 export function findElementOrThrow(id: string): OutlinerElement | Group {
   const candidates = getOutlinerCandidates();
-  const uuidMatches = candidates.filter((element) => element.uuid === id);
+  const uuidMatches = candidates.filter(element => element.uuid === id);
   if (uuidMatches.length === 1) return uuidMatches[0];
   if (uuidMatches.length > 1) {
     throw new Error(
-      `Element UUID "${id}" is duplicated in the current project. Stop editing and repair the project before continuing.`
+      `Element UUID "${id}" is duplicated in the current project. Stop editing and repair the project before continuing.`,
     );
   }
-  const nameMatches = candidates.filter((element) => element.name === id);
+  const nameMatches = candidates.filter(element => element.name === id);
   if (nameMatches.length > 1) {
     throw new Error(
       `Element name "${id}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map((element) => element.uuid).join(", ")}). Use an exact UUID.`
+        `${nameMatches.map(element => element.uuid).join(', ')}). Use an exact UUID.`,
     );
   }
   if (nameMatches.length === 0) {
     throw new Error(
-      `Element "${id}" not found. Use list_outline to see available elements.`
+      `Element "${id}" not found. Use list_outline to see available elements.`,
     );
   }
   return nameMatches[0];
@@ -292,7 +298,7 @@ export function findTextureOrThrow(id: string): Texture {
   const texture = getProjectTexture(id);
   if (!texture) {
     throw new Error(
-      `Texture "${id}" not found. Use list_textures to see available textures.`
+      `Texture "${id}" not found. Use list_textures to see available textures.`,
     );
   }
   return texture;
@@ -306,8 +312,8 @@ export function findTextureGroupOrThrow(id: string): TextureGroup {
   return resolveUniqueReference(
     id,
     TextureGroup.all,
-    "Material/texture group",
-    "list_materials"
+    'Material/texture group',
+    'list_materials',
   );
 }
 
@@ -315,17 +321,19 @@ export function findTextureGroupOrThrow(id: string): TextureGroup {
  * Helper to get texture info for a PBR channel
  */
 export function getChannelTextureInfo(textures: Texture[], channel: string) {
-  const matches = textures.filter((texture: Texture) => texture.pbr_channel === channel);
+  const matches = textures.filter(
+    (texture: Texture) => texture.pbr_channel === channel,
+  );
   if (matches.length > 1) {
     throw new Error(
       `PBR channel "${channel}" is ambiguous (${matches.length} textures: ` +
-        `${matches.map((texture) => texture.uuid).join(", ")}). Repair the material group first.`
+        `${matches.map(texture => texture.uuid).join(', ')}). Repair the material group first.`,
     );
   }
   const tex = matches[0];
   return tex
-    ? { name: tex.name, uuid: tex.uuid, hasTexture: true }
-    : { hasTexture: false };
+    ? {name: tex.name, uuid: tex.uuid, hasTexture: true}
+    : {hasTexture: false};
 }
 
 /**
@@ -343,7 +351,7 @@ export function getMeshOrSelected(meshId?: string): Mesh {
   const selected = Mesh.selected[0];
   if (!selected) {
     throw new Error(
-      "No mesh selected and no mesh_id provided. Select a mesh or provide a mesh_id. Use list_outline to see available meshes."
+      'No mesh selected and no mesh_id provided. Select a mesh or provide a mesh_id. Use list_outline to see available meshes.',
     );
   }
   return selected;
@@ -356,8 +364,8 @@ export function getMeshOrSelected(meshId?: string): Mesh {
  */
 async function waitForRenderFrames(frameCount: number): Promise<void> {
   for (let frame = 0; frame < frameCount; frame++) {
-    await new Promise<void>((resolve) => {
-      if (typeof requestAnimationFrame === "function") {
+    await new Promise<void>(resolve => {
+      if (typeof requestAnimationFrame === 'function') {
         let settled = false;
         const fallback = setTimeout(() => {
           if (settled) return;
@@ -378,11 +386,11 @@ async function waitForRenderFrames(frameCount: number): Promise<void> {
 }
 
 function resolveScreenshotProject(
-  workingProject?: ModelProject | null
+  workingProject?: ModelProject | null,
 ): ModelProject {
   const target = workingProject ?? getVisibleProject();
   if (!target) {
-    throw new Error("No project found in the Blockbench editor.");
+    throw new Error('No project found in the Blockbench editor.');
   }
   return target;
 }
@@ -395,7 +403,9 @@ interface StoredPreviewState {
   fov?: number;
 }
 
-function tuple3(value: number[] | undefined): [number, number, number] | undefined {
+function tuple3(
+  value: number[] | undefined,
+): [number, number, number] | undefined {
   if (!value || value.length < 3) return undefined;
   return [Number(value[0]), Number(value[1]), Number(value[2])];
 }
@@ -403,7 +413,11 @@ function tuple3(value: number[] | undefined): [number, number, number] | undefin
 function fittedCameraState(project: ModelProject): McpCameraState {
   const THREE_API = getThreeApi();
   const box = new THREE_API.Box3().setFromObject(project.model_3d);
-  const center = new THREE_API.Vector3(0, project.format?.block_size ? project.format.block_size * 0.75 : 12, 0);
+  const center = new THREE_API.Vector3(
+    0,
+    project.format?.block_size ? project.format.block_size * 0.75 : 12,
+    0,
+  );
   let extent = project.format?.block_size || 16;
   if (!box.isEmpty()) {
     box.getCenter(center);
@@ -417,41 +431,40 @@ function fittedCameraState(project: ModelProject): McpCameraState {
       center.z - extent * 2.2,
     ],
     target: [center.x, center.y, center.z],
-    projection: "perspective",
+    projection: 'perspective',
   };
 }
 
 export function getEffectiveCameraState(
   project: ModelProject,
-  viewport?: [number, number]
+  viewport?: [number, number],
 ): McpCameraState {
   if (project === getVisibleProject() && Preview.selected) {
     const preview = Preview.selected;
     return {
       position: preview.camera.position.toArray() as [number, number, number],
       target: preview.controls.target.toArray() as [number, number, number],
-      projection: preview.isOrtho ? "orthographic" : "perspective",
+      projection: preview.isOrtho ? 'orthographic' : 'perspective',
       zoom: preview.isOrtho ? preview.camOrtho.zoom : undefined,
       fov: preview.isOrtho ? undefined : preview.camPers.fov,
       viewport: viewport ?? [800, 600],
     };
   }
 
-  const stored = (project.previews?.main ?? Object.values(project.previews ?? {})[0]) as
-    | StoredPreviewState
-    | undefined;
+  const stored = (project.previews?.main ??
+    Object.values(project.previews ?? {})[0]) as StoredPreviewState | undefined;
   const position = tuple3(stored?.position);
   if (position) {
     return {
       position,
       target: tuple3(stored?.target),
-      projection: stored?.orthographic ? "orthographic" : "perspective",
+      projection: stored?.orthographic ? 'orthographic' : 'perspective',
       zoom: stored?.zoom,
       fov: stored?.fov,
       viewport: viewport ?? [800, 600],
     };
   }
-  return { ...fittedCameraState(project), viewport: viewport ?? [800, 600] };
+  return {...fittedCameraState(project), viewport: viewport ?? [800, 600]};
 }
 
 function targetFromCameraState(state: McpCameraState): Three.Vector3 {
@@ -459,9 +472,9 @@ function targetFromCameraState(state: McpCameraState): Three.Vector3 {
   if (state.target) return new THREE_API.Vector3().fromArray(state.target);
   const position = new THREE_API.Vector3().fromArray(state.position);
   if (!state.rotation) return new THREE_API.Vector3(0, 0, 0);
-  const radians = state.rotation.map((degrees) => (degrees * Math.PI) / 180);
+  const radians = state.rotation.map(degrees => (degrees * Math.PI) / 180);
   return new THREE_API.Vector3(0, 0, 16)
-    .applyEuler(new THREE_API.Euler(radians[0], radians[1], radians[2], "ZYX"))
+    .applyEuler(new THREE_API.Euler(radians[0], radians[1], radians[2], 'ZYX'))
     .add(position);
 }
 
@@ -478,31 +491,39 @@ export function withTemporaryAnimationPose<T>(
   project: ModelProject,
   animationId: string | null,
   time: number | null,
-  callback: () => T
+  callback: () => T,
 ): T {
   return (() => {
     const transforms: ObjectTransformSnapshot[] = [];
-    project.model_3d.traverse((node) => transforms.push({
-      node,
-      position: node.position.clone(),
-      quaternion: node.quaternion.clone(),
-      scale: node.scale.clone(),
-      visible: node.visible,
-      matrixAutoUpdate: node.matrixAutoUpdate,
-    }));
-    const selectedFlags = project.animations.map((animation) => animation.selected);
-    const animationGlobal = (globalThis as typeof globalThis & {
-      Animation: { selected: _Animation | null };
-    }).Animation;
+    project.model_3d.traverse(node =>
+      transforms.push({
+        node,
+        position: node.position.clone(),
+        quaternion: node.quaternion.clone(),
+        scale: node.scale.clone(),
+        visible: node.visible,
+        matrixAutoUpdate: node.matrixAutoUpdate,
+      }),
+    );
+    const selectedFlags = project.animations.map(
+      animation => animation.selected,
+    );
+    const animationGlobal = (
+      globalThis as typeof globalThis & {
+        Animation: {selected: _Animation | null};
+      }
+    ).Animation;
     const selectedAnimation = animationGlobal.selected;
     const timelineTime = Timeline.time;
     try {
       Animator.showDefaultPose?.();
       if (animationId) {
-        const matches = project.animations.filter((animation) => animation.uuid === animationId);
+        const matches = project.animations.filter(
+          animation => animation.uuid === animationId,
+        );
         if (matches.length !== 1) {
           throw new Error(
-            `Preview animation '${animationId}' is no longer present exactly once.`
+            `Preview animation '${animationId}' is no longer present exactly once.`,
           );
         }
         animationGlobal.selected = matches[0];
@@ -532,7 +553,7 @@ export function withTemporaryAnimationPose<T>(
 
 function cloneProjectModel(
   project: ModelProject,
-  preview?: McpPreviewState
+  preview?: McpPreviewState,
 ): Three.Object3D {
   const animation = preview?.animation;
   if (!animation) return project.model_3d.clone(true);
@@ -540,19 +561,19 @@ function cloneProjectModel(
     project,
     animation.animationId,
     animation.time,
-    () => project.model_3d.clone(true)
+    () => project.model_3d.clone(true),
   );
 }
 
 export type OffscreenRenderPass =
-  | "color"
-  | "depth"
-  | "element_id"
-  | "face_normal"
-  | "wireframe"
-  | "xray"
-  | "backface"
-  | "unlit";
+  | 'color'
+  | 'depth'
+  | 'element_id'
+  | 'face_normal'
+  | 'wireframe'
+  | 'xray'
+  | 'backface'
+  | 'unlit';
 
 export interface OffscreenRenderOptions {
   pass?: OffscreenRenderPass;
@@ -561,17 +582,17 @@ export interface OffscreenRenderOptions {
   idNodeIds?: string[];
   cloneTransforms?: Array<{
     nodeId: string;
-    channel: "rotation" | "position" | "scale";
-    axis: "x" | "y" | "z";
+    channel: 'rotation' | 'position' | 'scale';
+    axis: 'x' | 'y' | 'z';
     value: number;
-    mode?: "add" | "replace";
+    mode?: 'add' | 'replace';
   }>;
 }
 
 export interface OffscreenRenderResult {
   data_url: string;
   rgba: Uint8Array | null;
-  id_legend: Array<{ uuid: string; name: string; rgb: [number, number, number] }>;
+  id_legend: Array<{uuid: string; name: string; rgb: [number, number, number]}>;
 }
 
 function renderProjectOffscreenDetailed(
@@ -579,7 +600,7 @@ function renderProjectOffscreenDetailed(
   state: McpCameraState,
   width: number,
   height: number,
-  options: OffscreenRenderOptions = {}
+  options: OffscreenRenderOptions = {},
 ): OffscreenRenderResult {
   const preview = Screencam.NoAAPreview as Preview & {
     resize(width: number, height: number): void;
@@ -604,7 +625,7 @@ function renderProjectOffscreenDetailed(
   const THREE_API = getThreeApi();
   const createdMaterials: Three.Material[] = [];
   try {
-    preview.isOrtho = state.projection === "orthographic";
+    preview.isOrtho = state.projection === 'orthographic';
     preview.resize(width, height);
     const camera = preview.camera;
     camera.position.fromArray(state.position);
@@ -626,20 +647,28 @@ function renderProjectOffscreenDetailed(
     const modelClone = cloneProjectModel(project, options.preview);
     const sourceNodes: Three.Object3D[] = [];
     const clonedNodes: Three.Object3D[] = [];
-    project.model_3d.traverse((node) => sourceNodes.push(node));
-    modelClone.traverse((node) => clonedNodes.push(node));
+    project.model_3d.traverse(node => sourceNodes.push(node));
+    modelClone.traverse(node => clonedNodes.push(node));
     const sourceToClone = new Map<Three.Object3D, Three.Object3D>();
-    for (let index = 0; index < Math.min(sourceNodes.length, clonedNodes.length); index += 1) {
+    for (
+      let index = 0;
+      index < Math.min(sourceNodes.length, clonedNodes.length);
+      index += 1
+    ) {
       sourceToClone.set(sourceNodes[index], clonedNodes[index]);
     }
     if (options.includedNodeIds) {
       const included = new Set(options.includedNodeIds);
-      const allNodes = [...project.groups, ...project.elements] as Array<Group | OutlinerElement>;
-      const byId = new Map(allNodes.map((node) => [node.uuid, node]));
+      const allNodes = [...project.groups, ...project.elements] as Array<
+        Group | OutlinerElement
+      >;
+      const byId = new Map(allNodes.map(node => [node.uuid, node]));
       const includeWithRelations = new Set<string>();
       const includeDescendants = (node: Group | OutlinerElement): void => {
         includeWithRelations.add(node.uuid);
-        const children = (node as Group & { children?: Array<Group | OutlinerElement> }).children;
+        const children = (
+          node as Group & {children?: Array<Group | OutlinerElement>}
+        ).children;
         if (Array.isArray(children)) children.forEach(includeDescendants);
       };
       for (const id of included) {
@@ -647,45 +676,61 @@ function renderProjectOffscreenDetailed(
         if (!node) continue;
         includeDescendants(node);
         let parent = node.parent;
-        while (parent && parent !== "root") {
+        while (parent && parent !== 'root') {
           includeWithRelations.add(parent.uuid);
           parent = parent.parent;
         }
       }
       for (const node of allNodes) {
         const clone = sourceToClone.get(node.scene_object);
-        if (clone && !includeWithRelations.has(node.uuid)) clone.visible = false;
+        if (clone && !includeWithRelations.has(node.uuid))
+          clone.visible = false;
       }
     } else {
-      applyPreviewVisibilityToClone(project, sourceToClone, options.preview?.visibility);
+      applyPreviewVisibilityToClone(
+        project,
+        sourceToClone,
+        options.preview?.visibility,
+      );
     }
 
     for (const transform of options.cloneTransforms ?? []) {
-      const sourceNode = [...project.groups, ...project.elements]
-        .find((node) => node.uuid === transform.nodeId);
-      const clone = sourceNode ? sourceToClone.get(sourceNode.scene_object) : undefined;
+      const sourceNode = [...project.groups, ...project.elements].find(
+        node => node.uuid === transform.nodeId,
+      );
+      const clone = sourceNode
+        ? sourceToClone.get(sourceNode.scene_object)
+        : undefined;
       if (!sourceNode || !clone) {
-        throw new Error(`Clone transform target '${transform.nodeId}' is no longer present.`);
+        throw new Error(
+          `Clone transform target '${transform.nodeId}' is no longer present.`,
+        );
       }
       const axis = transform.axis;
-      const value = transform.channel === "rotation"
-        ? transform.value * Math.PI / 180
-        : transform.value;
-      const vector = transform.channel === "rotation"
-        ? clone.rotation
-        : transform.channel === "position"
-          ? clone.position
-          : clone.scale;
-      if (transform.mode === "replace") vector[axis] = value;
+      const value =
+        transform.channel === 'rotation'
+          ? (transform.value * Math.PI) / 180
+          : transform.value;
+      const vector =
+        transform.channel === 'rotation'
+          ? clone.rotation
+          : transform.channel === 'position'
+            ? clone.position
+            : clone.scale;
+      if (transform.mode === 'replace') vector[axis] = value;
       else vector[axis] += value;
       clone.updateMatrix();
       clone.updateMatrixWorld(true);
     }
 
-    const pass = options.pass ?? "color";
-    if (pass === "element_id") preview.renderer.outputEncoding = THREE_API.LinearEncoding;
-    const replaceMaterial = (object: Three.Object3D, material: Three.Material): void => {
-      object.traverse((child) => {
+    const pass = options.pass ?? 'color';
+    if (pass === 'element_id')
+      preview.renderer.outputEncoding = THREE_API.LinearEncoding;
+    const replaceMaterial = (
+      object: Three.Object3D,
+      material: Three.Material,
+    ): void => {
+      object.traverse(child => {
         const mesh = child as Three.Mesh;
         if (mesh.isMesh) mesh.material = material;
       });
@@ -694,41 +739,55 @@ function renderProjectOffscreenDetailed(
       createdMaterials.push(material);
       return material;
     };
-    if (pass !== "color" && pass !== "element_id") {
-      modelClone.traverse((node) => {
+    if (pass !== 'color' && pass !== 'element_id') {
+      modelClone.traverse(node => {
         const mesh = node as Three.Mesh;
         if (!mesh.isMesh) return;
         let material: Three.Material;
-        if (pass === "depth") {
+        if (pass === 'depth') {
           material = newMaterial(new THREE_API.MeshDepthMaterial());
-        } else if (pass === "face_normal" || pass === "backface") {
-          material = newMaterial(new THREE_API.MeshNormalMaterial({
-            side: pass === "backface" ? THREE_API.BackSide : THREE_API.DoubleSide,
-          }));
+        } else if (pass === 'face_normal' || pass === 'backface') {
+          material = newMaterial(
+            new THREE_API.MeshNormalMaterial({
+              side:
+                pass === 'backface' ? THREE_API.BackSide : THREE_API.DoubleSide,
+            }),
+          );
         } else {
-          const original = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-          const map = (original as Three.MeshBasicMaterial | undefined)?.map ?? null;
-          material = newMaterial(new THREE_API.MeshBasicMaterial({
-            color: pass === "xray" ? 0x55ccff : 0xffffff,
-            map: pass === "unlit" ? map : null,
-            wireframe: pass === "wireframe",
-            transparent: pass === "xray",
-            opacity: pass === "xray" ? 0.35 : 1,
-            depthTest: pass !== "xray",
-            side: THREE_API.DoubleSide,
-            toneMapped: false,
-          }));
+          const original = Array.isArray(mesh.material)
+            ? mesh.material[0]
+            : mesh.material;
+          const map =
+            (original as Three.MeshBasicMaterial | undefined)?.map ?? null;
+          material = newMaterial(
+            new THREE_API.MeshBasicMaterial({
+              color: pass === 'xray' ? 0x55ccff : 0xffffff,
+              map: pass === 'unlit' ? map : null,
+              wireframe: pass === 'wireframe',
+              transparent: pass === 'xray',
+              opacity: pass === 'xray' ? 0.35 : 1,
+              depthTest: pass !== 'xray',
+              side: THREE_API.DoubleSide,
+              toneMapped: false,
+            }),
+          );
         }
         mesh.material = material;
       });
     }
 
-    const idLegend: OffscreenRenderResult["id_legend"] = [];
-    if (pass === "element_id") {
+    const idLegend: OffscreenRenderResult['id_legend'] = [];
+    if (pass === 'element_id') {
       renderScene.background = new THREE_API.Color(0x000000);
-      const black = newMaterial(new THREE_API.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
+      const black = newMaterial(
+        new THREE_API.MeshBasicMaterial({color: 0x000000, toneMapped: false}),
+      );
       replaceMaterial(modelClone, black);
-      const requested = new Set(options.idNodeIds ?? options.includedNodeIds ?? project.elements.map((node) => node.uuid));
+      const requested = new Set(
+        options.idNodeIds ??
+          options.includedNodeIds ??
+          project.elements.map(node => node.uuid),
+      );
       let colorIndex = 1;
       for (const node of project.elements) {
         if (!requested.has(node.uuid)) continue;
@@ -738,27 +797,41 @@ function renderProjectOffscreenDetailed(
         const green = (colorIndex >> 8) & 0xff;
         const blue = (colorIndex >> 16) & 0xff;
         const color = (red << 16) | (green << 8) | blue;
-        const material = newMaterial(new THREE_API.MeshBasicMaterial({
-          color,
-          side: THREE_API.DoubleSide,
-          toneMapped: false,
-          fog: false,
-        }));
+        const material = newMaterial(
+          new THREE_API.MeshBasicMaterial({
+            color,
+            side: THREE_API.DoubleSide,
+            toneMapped: false,
+            fog: false,
+          }),
+        );
         replaceMaterial(clone, material);
-        idLegend.push({ uuid: node.uuid, name: node.name, rgb: [red, green, blue] });
+        idLegend.push({
+          uuid: node.uuid,
+          name: node.name,
+          rgb: [red, green, blue],
+        });
         colorIndex++;
       }
     }
     renderScene.add(modelClone);
     let lightCount = 0;
-    const canvasScene = (Canvas as typeof Canvas & { scene?: Three.Scene }).scene;
-    canvasScene?.traverse((node) => {
+    const canvasScene = (Canvas as typeof Canvas & {scene?: Three.Scene}).scene;
+    canvasScene?.traverse(node => {
       if ((node as Three.Light).isLight) {
         renderScene.add(node.clone());
         lightCount += 1;
       }
     });
-    if (pass === "element_id" || pass === "depth" || pass === "face_normal" || pass === "wireframe" || pass === "xray" || pass === "backface" || pass === "unlit") {
+    if (
+      pass === 'element_id' ||
+      pass === 'depth' ||
+      pass === 'face_normal' ||
+      pass === 'wireframe' ||
+      pass === 'xray' ||
+      pass === 'backface' ||
+      pass === 'unlit'
+    ) {
       for (const child of [...renderScene.children]) {
         if ((child as Three.Light).isLight) renderScene.remove(child);
       }
@@ -771,18 +844,26 @@ function renderProjectOffscreenDetailed(
     renderScene.updateMatrixWorld(true);
     preview.renderer.render(renderScene, camera);
     let rgba: Uint8Array | null = null;
-    if (pass === "element_id") {
+    if (pass === 'element_id') {
       const context = preview.renderer.getContext();
       rgba = new Uint8Array(width * height * 4);
-      context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, rgba);
+      context.readPixels(
+        0,
+        0,
+        width,
+        height,
+        context.RGBA,
+        context.UNSIGNED_BYTE,
+        rgba,
+      );
     }
     return {
-      data_url: preview.canvas.toDataURL("image/png"),
+      data_url: preview.canvas.toDataURL('image/png'),
       rgba,
       id_legend: idLegend,
     };
   } finally {
-    createdMaterials.forEach((material) => material.dispose());
+    createdMaterials.forEach(material => material.dispose());
     preview.isOrtho = previous.isOrtho;
     preview.resize(previous.width, previous.height);
     preview.controls.target.copy(previous.target);
@@ -805,9 +886,10 @@ function renderProjectOffscreen(
   state: McpCameraState,
   width: number,
   height: number,
-  options: OffscreenRenderOptions = {}
+  options: OffscreenRenderOptions = {},
 ): string {
-  return renderProjectOffscreenDetailed(project, state, width, height, options).data_url;
+  return renderProjectOffscreenDetailed(project, state, width, height, options)
+    .data_url;
 }
 
 export async function captureOffscreenValidationPass(
@@ -815,10 +897,16 @@ export async function captureOffscreenValidationPass(
   camera: McpCameraState,
   width: number,
   height: number,
-  options: OffscreenRenderOptions
+  options: OffscreenRenderOptions,
 ): Promise<OffscreenRenderResult> {
   await waitForRenderFrames(1);
-  return renderProjectOffscreenDetailed(project, camera, width, height, options);
+  return renderProjectOffscreenDetailed(
+    project,
+    camera,
+    width,
+    height,
+    options,
+  );
 }
 
 export interface ScreenshotOptions {
@@ -841,15 +929,16 @@ export async function captureScreenshot(options: ScreenshotOptions = {}) {
   const target = resolveScreenshotProject(workingProject);
 
   await waitForRenderFrames(settleFrames);
-  const camera = options.camera ?? getEffectiveCameraState(target, [width, height]);
+  const camera =
+    options.camera ?? getEffectiveCameraState(target, [width, height]);
   return {
     ...imageContent(
-      renderProjectOffscreen(target, camera, width, height, { preview }),
-      "image/png"
+      renderProjectOffscreen(target, camera, width, height, {preview}),
+      'image/png',
     ),
     structuredContent: {
-      schema_version: "1",
-      project: { uuid: target.uuid, name: target.name },
+      schema_version: '1',
+      project: {uuid: target.uuid, name: target.name},
       camera,
       settle_frames: settleFrames,
     },
@@ -861,7 +950,9 @@ export async function captureScreenshot(options: ScreenshotOptions = {}) {
  * Uses Electron's native capturePage API through Blockbench's Screencam.
  * Only available when running as a desktop application.
  */
-export async function captureAppScreenshot(): Promise<ReturnType<typeof imageContent>> {
+export async function captureAppScreenshot(): Promise<
+  ReturnType<typeof imageContent>
+> {
   return new Promise((resolve, reject) => {
     let resolved = false;
 
@@ -869,7 +960,7 @@ export async function captureAppScreenshot(): Promise<ReturnType<typeof imageCon
     const timeoutId = setTimeout(() => {
       if (!resolved) {
         resolved = true;
-        reject(new Error("App screenshot timed out after 5 seconds."));
+        reject(new Error('App screenshot timed out after 5 seconds.'));
       }
     }, 5000);
 
@@ -880,10 +971,10 @@ export async function captureAppScreenshot(): Promise<ReturnType<typeof imageCon
         resolved = true;
         clearTimeout(timeoutId);
         if (dataUrl) {
-          resolve(imageContent(dataUrl, "image/png"));
+          resolve(imageContent(dataUrl, 'image/png'));
         } else {
           reject(
-            new Error("Failed to capture app screenshot - no data returned.")
+            new Error('Failed to capture app screenshot - no data returned.'),
           );
         }
       }

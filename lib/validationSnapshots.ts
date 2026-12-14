@@ -7,13 +7,16 @@ export interface StoredValidationSnapshot<T> {
 }
 
 export const MAX_VALIDATION_SNAPSHOTS_PER_PROJECT = 8;
-const snapshots = new Map<string, Map<string, StoredValidationSnapshot<unknown>>>();
+const snapshots = new Map<
+  string,
+  Map<string, StoredValidationSnapshot<unknown>>
+>();
 let sequence = 0;
 
 export function storeValidationSnapshot<T>(
   projectUuid: string,
   digest: string,
-  value: T
+  value: T,
 ): StoredValidationSnapshot<T> {
   let perProject = snapshots.get(projectUuid);
   if (!perProject) {
@@ -40,11 +43,13 @@ export function storeValidationSnapshot<T>(
 
 export function getValidationSnapshot<T>(
   snapshotId: string,
-  projectUuid: string
+  projectUuid: string,
 ): StoredValidationSnapshot<T> {
   const stored = snapshots.get(projectUuid)?.get(snapshotId);
   if (!stored) {
-    throw new Error(`Validation snapshot '${snapshotId}' is absent from this project.`);
+    throw new Error(
+      `Validation snapshot '${snapshotId}' is absent from this project.`,
+    );
   }
   return stored as StoredValidationSnapshot<T>;
 }

@@ -3,17 +3,17 @@
  * These are processed by the text-file-loader plugin in build.ts
  */
 
-declare module "*.html" {
+declare module '*.html' {
   const content: string;
   export default content;
 }
 
-declare module "*.css" {
+declare module '*.css' {
   const content: string;
   export default content;
 }
 
-declare module "*.svg" {
+declare module '*.svg' {
   const content: string;
   export default content;
 }

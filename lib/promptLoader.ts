@@ -1,5 +1,5 @@
-import embeddedManifest from "@/prompts/manifest.json";
-import { z } from "zod";
+import embeddedManifest from '@/prompts/manifest.json';
+import {z} from 'zod';
 
 export interface PromptManifest {
   version: string;
@@ -26,11 +26,13 @@ export async function initPromptLoader(): Promise<void> {
   const parsed = promptManifestSchema.safeParse(embeddedManifest);
   if (!parsed.success) {
     manifest = null;
-    throw new Error(`Bundled prompt manifest is invalid: ${parsed.error.message}`);
+    throw new Error(
+      `Bundled prompt manifest is invalid: ${parsed.error.message}`,
+    );
   }
   manifest = parsed.data;
 }
 
 export function getPromptContent(name: string): string {
-  return manifest?.prompts[name] ?? "";
+  return manifest?.prompts[name] ?? '';
 }

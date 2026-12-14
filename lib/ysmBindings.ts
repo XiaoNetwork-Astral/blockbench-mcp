@@ -1,9 +1,9 @@
 import {
   LEGACY_YSM_BINDINGS_STORAGE_KEY,
   readMigratedStorageItem,
-} from "@/lib/brandingMigration";
+} from '@/lib/brandingMigration';
 
-const STORAGE_KEY = "blockbench_mcp.ysm_bindings";
+const STORAGE_KEY = 'blockbench_mcp.ysm_bindings';
 
 export interface YsmBinding {
   /** Absolute workspace identity used to interpret every relative path in this binding. */
@@ -22,7 +22,7 @@ export interface YsmBinding {
   manifestSha256?: string | null;
   molangDocuments?: Array<{
     path: string;
-    kind: "manifest" | "animation" | "controller" | "function";
+    kind: 'manifest' | 'animation' | 'controller' | 'function';
     sha256: string;
   }>;
   projectName: string;
@@ -33,40 +33,42 @@ export interface YsmBinding {
 
 type StoredBindings = Record<string, YsmBinding>;
 
-export type YsmBindingWorkspaceState = "current" | "legacy" | "stale" | "unconfigured";
+export type YsmBindingWorkspaceState =
+  'current' | 'legacy' | 'stale' | 'unconfigured';
 
 export interface YsmBindingPathStatus {
   kind: string;
   path: string;
-  state: "valid" | "missing" | "outside_scope" | "unchecked";
+  state: 'valid' | 'missing' | 'outside_scope' | 'unchecked';
 }
 
 function normalizePath(value: string): string {
-  return value.replace(/\\/g, "/").replace(/\/+$/, "").toLocaleLowerCase();
+  return value.replace(/\\/g, '/').replace(/\/+$/, '').toLocaleLowerCase();
 }
 
 export function getYsmBindingWorkspaceState(
-  binding: Pick<YsmBinding, "workspaceRoot">,
-  currentWorkspaceRoot: string
+  binding: Pick<YsmBinding, 'workspaceRoot'>,
+  currentWorkspaceRoot: string,
 ): YsmBindingWorkspaceState {
-  if (!currentWorkspaceRoot) return "unconfigured";
-  if (!binding.workspaceRoot) return "legacy";
-  return normalizePath(binding.workspaceRoot) === normalizePath(currentWorkspaceRoot)
-    ? "current"
-    : "stale";
+  if (!currentWorkspaceRoot) return 'unconfigured';
+  if (!binding.workspaceRoot) return 'legacy';
+  return normalizePath(binding.workspaceRoot) ===
+    normalizePath(currentWorkspaceRoot)
+    ? 'current'
+    : 'stale';
 }
 
 export function getYsmBindingPathStates(
   binding: YsmBinding,
   currentWorkspaceRoot: string,
-  fileExists: (path: string) => boolean
+  fileExists: (path: string) => boolean,
 ): YsmBindingPathStatus[] {
   const identity = getYsmBindingWorkspaceState(binding, currentWorkspaceRoot);
   const paths: Array<[string, string | null]> = [
-    ["geometry", binding.geometry],
-    ["texture", binding.texture],
-    ["bbmodel", binding.bbmodel],
-    ["manifest", binding.manifest ?? null],
+    ['geometry', binding.geometry],
+    ['texture', binding.texture],
+    ['bbmodel', binding.bbmodel],
+    ['manifest', binding.manifest ?? null],
     ...(binding.molangDocuments ?? []).map((document): [string, string] => [
       `molang:${document.kind}`,
       document.path,
@@ -75,11 +77,18 @@ export function getYsmBindingPathStates(
 
   return paths.flatMap<YsmBindingPathStatus>(([kind, path]) => {
     if (!path) return [];
-    if (identity !== "current") return [{ kind, path, state: "unchecked" as const }];
+    if (identity !== 'current')
+      return [{kind, path, state: 'unchecked' as const}];
     try {
-      return [{ kind, path, state: fileExists(path) ? "valid" as const : "missing" as const }];
+      return [
+        {
+          kind,
+          path,
+          state: fileExists(path) ? ('valid' as const) : ('missing' as const),
+        },
+      ];
     } catch {
-      return [{ kind, path, state: "outside_scope" as const }];
+      return [{kind, path, state: 'outside_scope' as const}];
     }
   });
 }
@@ -97,7 +106,7 @@ function load(): StoredBindings {
     ]);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as StoredBindings;
-    return parsed && typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
   }
@@ -111,7 +120,10 @@ export function getYsmBinding(project: ModelProject): YsmBinding | null {
   return load()[projectKey(project)] ?? null;
 }
 
-export function setYsmBinding(project: ModelProject, binding: YsmBinding): void {
+export function setYsmBinding(
+  project: ModelProject,
+  binding: YsmBinding,
+): void {
   const bindings = load();
   bindings[projectKey(project)] = binding;
   save(bindings);

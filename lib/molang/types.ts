@@ -1,4 +1,4 @@
-export type MolangDialect = "stable_2_6_5" | "dev_3_0_experimental";
+export type MolangDialect = 'stable_2_6_5' | 'dev_3_0_experimental';
 
 export interface MolangRange {
   start: number;
@@ -7,43 +7,43 @@ export interface MolangRange {
   column: number;
 }
 export type MolangTokenKind =
-  | "eof"
-  | "error"
-  | "identifier"
-  | "string"
-  | "number"
-  | "true"
-  | "false"
-  | "break"
-  | "continue"
-  | "return"
-  | "."
-  | "!"
-  | "&&"
-  | "||"
-  | "<"
-  | "<="
-  | ">"
-  | ">="
-  | "="
-  | "=="
-  | "!="
-  | "*"
-  | "/"
-  | "+"
-  | "-"
-  | "??"
-  | "?"
-  | ":"
-  | "->"
-  | "["
-  | "]"
-  | ","
-  | ";"
-  | "("
-  | ")"
-  | "{"
-  | "}";
+  | 'eof'
+  | 'error'
+  | 'identifier'
+  | 'string'
+  | 'number'
+  | 'true'
+  | 'false'
+  | 'break'
+  | 'continue'
+  | 'return'
+  | '.'
+  | '!'
+  | '&&'
+  | '||'
+  | '<'
+  | '<='
+  | '>'
+  | '>='
+  | '='
+  | '=='
+  | '!='
+  | '*'
+  | '/'
+  | '+'
+  | '-'
+  | '??'
+  | '?'
+  | ':'
+  | '->'
+  | '['
+  | ']'
+  | ','
+  | ';'
+  | '('
+  | ')'
+  | '{'
+  | '}';
 
 export interface MolangToken extends MolangRange {
   kind: MolangTokenKind;
@@ -51,14 +51,14 @@ export interface MolangToken extends MolangRange {
   value?: string | number;
 }
 
-export type MolangDiagnosticSeverity = "error" | "warning" | "info";
+export type MolangDiagnosticSeverity = 'error' | 'warning' | 'info';
 
 export interface MolangDiagnostic {
   code: string;
   severity: MolangDiagnosticSeverity;
   message: string;
   range: MolangRange;
-  source?: "lexer" | "parser" | "semantic" | "runtime" | "workspace";
+  source?: 'lexer' | 'parser' | 'semantic' | 'runtime' | 'workspace';
 }
 
 interface NodeBase extends MolangRange {
@@ -66,89 +66,89 @@ interface NodeBase extends MolangRange {
 }
 
 export interface MolangProgram extends NodeBase {
-  type: "Program";
+  type: 'Program';
   body: MolangExpression[];
 }
 
 export interface MolangNumberLiteral extends NodeBase {
-  type: "NumberLiteral";
+  type: 'NumberLiteral';
   value: number;
   raw: string;
 }
 
 export interface MolangStringLiteral extends NodeBase {
-  type: "StringLiteral";
+  type: 'StringLiteral';
   value: string;
   raw: string;
 }
 
 export interface MolangIdentifier extends NodeBase {
-  type: "Identifier";
+  type: 'Identifier';
   name: string;
 }
 
 export interface MolangUnaryExpression extends NodeBase {
-  type: "UnaryExpression";
-  operator: "+" | "-" | "!" | "return";
+  type: 'UnaryExpression';
+  operator: '+' | '-' | '!' | 'return';
   argument: MolangExpression;
 }
 
 export interface MolangBinaryExpression extends NodeBase {
-  type: "BinaryExpression";
+  type: 'BinaryExpression';
   operator:
-    | "&&"
-    | "||"
-    | "<"
-    | "<="
-    | ">"
-    | ">="
-    | "+"
-    | "-"
-    | "*"
-    | "/"
-    | "->"
-    | "??"
-    | "="
-    | "=="
-    | "!="
-    | "?";
+    | '&&'
+    | '||'
+    | '<'
+    | '<='
+    | '>'
+    | '>='
+    | '+'
+    | '-'
+    | '*'
+    | '/'
+    | '->'
+    | '??'
+    | '='
+    | '=='
+    | '!='
+    | '?';
   left: MolangExpression;
   right: MolangExpression;
 }
 
 export interface MolangConditionalExpression extends NodeBase {
-  type: "ConditionalExpression";
+  type: 'ConditionalExpression';
   test: MolangExpression;
   consequent: MolangExpression;
   alternate: MolangExpression;
 }
 
 export interface MolangMemberExpression extends NodeBase {
-  type: "MemberExpression";
+  type: 'MemberExpression';
   object: MolangExpression;
   property: string;
 }
 
 export interface MolangIndexExpression extends NodeBase {
-  type: "IndexExpression";
+  type: 'IndexExpression';
   object: MolangExpression;
   index: MolangExpression;
 }
 
 export interface MolangCallExpression extends NodeBase {
-  type: "CallExpression";
+  type: 'CallExpression';
   callee: MolangExpression;
   arguments: MolangExpression[];
 }
 
 export interface MolangScopeExpression extends NodeBase {
-  type: "ScopeExpression";
+  type: 'ScopeExpression';
   body: MolangExpression[];
 }
 
 export interface MolangStatementExpression extends NodeBase {
-  type: "StatementExpression";
-  statement: "break" | "continue";
+  type: 'StatementExpression';
+  statement: 'break' | 'continue';
 }
 
 export type MolangExpression =
@@ -177,12 +177,12 @@ export type MolangValue =
   | string
   | null
   | MolangValue[]
-  | { [key: string]: MolangValue };
+  | {[key: string]: MolangValue};
 
 export interface MolangCatalogEntry {
   namespace: string;
   name: string;
-  kind: "function" | "variable" | "namespace";
+  kind: 'function' | 'variable' | 'namespace';
   minimum_arguments?: number;
   maximum_arguments?: number | null;
   mutable?: boolean;

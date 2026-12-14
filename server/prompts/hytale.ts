@@ -1,10 +1,10 @@
 /// <reference types="three" />
 /// <reference types="blockbench-types" />
 
-import { z } from "zod";
-import { createPrompt } from "@/lib/factories";
-import { getPromptContent } from "@/lib/promptLoader";
-import { isHytalePluginInstalled } from "@/lib/hytale";
+import {z} from 'zod';
+import {createPrompt} from '@/lib/factories';
+import {getPromptContent} from '@/lib/promptLoader';
+import {isHytalePluginInstalled} from '@/lib/hytale';
 
 /**
  * Register Hytale-specific prompts.
@@ -13,30 +13,32 @@ import { isHytalePluginInstalled } from "@/lib/hytale";
 export function registerHytalePrompts() {
   // Only register if Hytale plugin is available
   if (!isHytalePluginInstalled()) {
-    console.log("[MCP] Hytale plugin not detected, skipping Hytale prompts registration");
+    console.log(
+      '[MCP] Hytale plugin not detected, skipping Hytale prompts registration',
+    );
     return;
   }
 
-  console.log("[MCP] Hytale plugin detected, registering Hytale prompts");
+  console.log('[MCP] Hytale plugin detected, registering Hytale prompts');
 
   createPrompt(
-    "hytale_model_creation",
+    'hytale_model_creation',
     {
-      title: "Hytale Model Creation Guide",
+      title: 'Hytale Model Creation Guide',
       description:
-        "Comprehensive guide for creating Hytale character and prop models. Covers format selection, node limits, shading modes, stretch, quads, and best practices.",
+        'Comprehensive guide for creating Hytale character and prop models. Covers format selection, node limits, shading modes, stretch, quads, and best practices.',
       argsSchema: z.object({
         format_type: z
-          .enum(["character", "prop", "both"])
-          .describe("Which format type to focus on")
+          .enum(['character', 'prop', 'both'])
+          .describe('Which format type to focus on')
           .optional()
-          .default("both"),
+          .default('both'),
       }),
-      async generate({ format_type }) {
-        const baseGuide = getPromptContent("hytale_model_creation");
+      async generate({format_type}) {
+        const baseGuide = getPromptContent('hytale_model_creation');
 
-        let additionalInfo = "";
-        if (format_type === "character") {
+        let additionalInfo = '';
+        if (format_type === 'character') {
           additionalInfo = `
 ## Character-Specific Guidelines
 
@@ -65,7 +67,7 @@ root
 └── [accessories]
 \`\`\`
 `;
-        } else if (format_type === "prop") {
+        } else if (format_type === 'prop') {
           additionalInfo = `
 ## Prop-Specific Guidelines
 
@@ -88,9 +90,9 @@ Common prop types:
         return {
           messages: [
             {
-              role: "user",
+              role: 'user',
               content: {
-                type: "text",
+                type: 'text',
                 text: baseGuide + additionalInfo,
               },
             },
@@ -98,27 +100,27 @@ Common prop types:
         };
       },
     },
-    "experimental"
+    'experimental',
   );
 
   createPrompt(
-    "hytale_animation_workflow",
+    'hytale_animation_workflow',
     {
-      title: "Hytale Animation Workflow",
+      title: 'Hytale Animation Workflow',
       description:
-        "Guide for creating animations for Hytale models. Covers 60 FPS timing, quaternion rotations, visibility keyframes, loop modes, and common animation patterns.",
+        'Guide for creating animations for Hytale models. Covers 60 FPS timing, quaternion rotations, visibility keyframes, loop modes, and common animation patterns.',
       argsSchema: z.object({
         animation_type: z
-          .enum(["walk", "idle", "attack", "general"])
-          .describe("Type of animation to focus on")
+          .enum(['walk', 'idle', 'attack', 'general'])
+          .describe('Type of animation to focus on')
           .optional()
-          .default("general"),
+          .default('general'),
       }),
-      async generate({ animation_type }) {
-        const baseGuide = getPromptContent("hytale_animation_workflow");
+      async generate({animation_type}) {
+        const baseGuide = getPromptContent('hytale_animation_workflow');
 
-        let specificTips = "";
-        if (animation_type === "walk") {
+        let specificTips = '';
+        if (animation_type === 'walk') {
           specificTips = `
 ## Walk Cycle Focus
 
@@ -141,7 +143,7 @@ Creating a walk cycle animation:
    - Use \`smooth\` for organic feel
    - Slight ease-in/out on contacts
 `;
-        } else if (animation_type === "idle") {
+        } else if (animation_type === 'idle') {
           specificTips = `
 ## Idle Animation Focus
 
@@ -162,7 +164,7 @@ Creating a breathing/idle animation:
    - Use smooth interpolation
    - Avoid mechanical repetition
 `;
-        } else if (animation_type === "attack") {
+        } else if (animation_type === 'attack') {
           specificTips = `
 ## Attack Animation Focus
 
@@ -194,9 +196,9 @@ Creating a combat animation:
         return {
           messages: [
             {
-              role: "user",
+              role: 'user',
               content: {
-                type: "text",
+                type: 'text',
                 text: baseGuide + specificTips,
               },
             },
@@ -204,24 +206,24 @@ Creating a combat animation:
         };
       },
     },
-    "experimental"
+    'experimental',
   );
 
   createPrompt(
-    "hytale_attachments",
+    'hytale_attachments',
     {
-      title: "Hytale Attachments System",
+      title: 'Hytale Attachments System',
       description:
-        "Guide for creating and managing attachments in Hytale models. Covers attachment collections, piece bones, modular equipment, and best practices.",
+        'Guide for creating and managing attachments in Hytale models. Covers attachment collections, piece bones, modular equipment, and best practices.',
       argsSchema: z.object({}),
       async generate() {
-        const guide = getPromptContent("hytale_attachments");
+        const guide = getPromptContent('hytale_attachments');
         return {
           messages: [
             {
-              role: "user",
+              role: 'user',
               content: {
-                type: "text",
+                type: 'text',
                 text: guide,
               },
             },
@@ -229,8 +231,8 @@ Creating a combat animation:
         };
       },
     },
-    "experimental"
+    'experimental',
   );
 
-  console.log("[MCP] Hytale prompts registered successfully");
+  console.log('[MCP] Hytale prompts registered successfully');
 }

@@ -1,7 +1,8 @@
-export type AuditSource = "mcp" | "user" | "panel" | "system";
-export type AuditStatus = "running" | "success" | "error";
+export type AuditSource = 'mcp' | 'user' | 'panel' | 'system';
+export type AuditStatus = 'running' | 'success' | 'error';
 
-const REDACTED_KEY = /(?:authorization|cookie|password|passwd|secret|token|api[_-]?key|access[_-]?key)/i;
+const REDACTED_KEY =
+  /(?:authorization|cookie|password|passwd|secret|token|api[_-]?key|access[_-]?key)/i;
 const BULK_TEXT = /^(?:data:[^,]+,|[A-Za-z0-9+/]{512,}={0,2}$)/;
 
 export interface SanitizeOptions {
@@ -35,23 +36,27 @@ export function sanitizeForAudit(
   value: unknown,
   options: SanitizeOptions = {},
   depth = 0,
-  seen = new WeakSet<object>()
+  seen = new WeakSet<object>(),
 ): unknown {
-  const config = { ...DEFAULT_SANITIZE_OPTIONS, ...options };
+  const config = {...DEFAULT_SANITIZE_OPTIONS, ...options};
 
   if (value === null || value === undefined) return value ?? null;
-  if (typeof value === "string") return clippedText(value, config.maxStringLength);
-  if (typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "bigint") return value.toString();
-  if (typeof value === "function") return `[function ${value.name || "anonymous"}]`;
-  if (typeof value === "symbol") return value.toString();
-  if (depth >= config.maxDepth) return "[maximum audit depth reached]";
+  if (typeof value === 'string')
+    return clippedText(value, config.maxStringLength);
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value === 'function')
+    return `[function ${value.name || 'anonymous'}]`;
+  if (typeof value === 'symbol') return value.toString();
+  if (depth >= config.maxDepth) return '[maximum audit depth reached]';
 
   if (value instanceof Error) {
     return {
       name: value.name,
       message: clippedText(value.message, config.maxStringLength),
-      stack: value.stack ? clippedText(value.stack, config.maxStringLength * 2) : undefined,
+      stack: value.stack
+        ? clippedText(value.stack, config.maxStringLength * 2)
+        : undefined,
     };
   }
 
@@ -62,14 +67,14 @@ export function sanitizeForAudit(
     return `[omitted binary buffer: ${value.byteLength} bytes]`;
   }
 
-  if (typeof value !== "object") return String(value);
-  if (seen.has(value)) return "[circular reference]";
+  if (typeof value !== 'object') return String(value);
+  if (seen.has(value)) return '[circular reference]';
   seen.add(value);
 
   if (Array.isArray(value)) {
     const items = value
       .slice(0, config.maxArrayItems)
-      .map((item) => sanitizeForAudit(item, config, depth + 1, seen));
+      .map(item => sanitizeForAudit(item, config, depth + 1, seen));
     if (value.length > config.maxArrayItems) {
       items.push(`[${value.length - config.maxArrayItems} items omitted]`);
     }
@@ -80,7 +85,7 @@ export function sanitizeForAudit(
   const entries = Object.entries(value as Record<string, unknown>);
   for (const [key, item] of entries.slice(0, config.maxObjectKeys)) {
     result[key] = REDACTED_KEY.test(key)
-      ? "[redacted]"
+      ? '[redacted]'
       : sanitizeForAudit(item, config, depth + 1, seen);
   }
   if (entries.length > config.maxObjectKeys) {
@@ -89,13 +94,16 @@ export function sanitizeForAudit(
   return result;
 }
 
-export function stringifyAuditValue(value: unknown, maxLength = 16_384): string {
+export function stringifyAuditValue(
+  value: unknown,
+  maxLength = 16_384,
+): string {
   let text: string;
   try {
-    text = JSON.stringify(sanitizeForAudit(value), null, 2) ?? "null";
+    text = JSON.stringify(sanitizeForAudit(value), null, 2) ?? 'null';
   } catch (error) {
     text = JSON.stringify({
-      error: "Unable to serialize audit value",
+      error: 'Unable to serialize audit value',
       message: error instanceof Error ? error.message : String(error),
     });
   }
@@ -112,11 +120,11 @@ export function summarizeAuditValue(value: unknown, maxLength = 260): string {
   });
   let text: string;
   try {
-    text = JSON.stringify(sanitized) ?? "";
+    text = JSON.stringify(sanitized) ?? '';
   } catch {
     text = String(sanitized);
   }
-  text = text.replace(/\s+/g, " ").trim();
+  text = text.replace(/\s+/g, ' ').trim();
   if (text.length <= maxLength) return text;
   return `${text.slice(0, Math.max(0, maxLength - 1))}…`;
 }
@@ -136,13 +144,13 @@ export function hashUndoPrefix(entryIds: readonly string[]): string {
     first ^= 31;
     second ^= 127;
   }
-  return `${(first >>> 0).toString(16).padStart(8, "0")}${(second >>> 0)
+  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0)
     .toString(16)
-    .padStart(8, "0")}`;
+    .padStart(8, '0')}`;
 }
 
 export interface UndoOwnership {
-  source: AuditSource | "unknown";
+  source: AuditSource | 'unknown';
   operationId?: string;
 }
 
@@ -156,7 +164,7 @@ export interface TravelCheckInput {
 
 export interface TravelCheckResult {
   compatible: boolean;
-  direction: "undo" | "redo" | "none";
+  direction: 'undo' | 'redo' | 'none';
   steps: number;
   traversedEntryIds: string[];
   unsafeEntryIds: string[];
@@ -176,35 +184,47 @@ export function checkUndoTravel(input: TravelCheckInput): TravelCheckResult {
     ownership,
   } = input;
 
-  if (!Number.isInteger(targetIndex) || targetIndex < 0 || targetIndex > currentEntryIds.length) {
+  if (
+    !Number.isInteger(targetIndex) ||
+    targetIndex < 0 ||
+    targetIndex > currentEntryIds.length
+  ) {
     return {
       compatible: false,
-      direction: "none",
+      direction: 'none',
       steps: 0,
       traversedEntryIds: [],
       unsafeEntryIds: [],
-      reason: "The requested restore point is no longer available.",
+      reason: 'The requested restore point is no longer available.',
     };
   }
 
-  if (hashUndoPrefix(currentEntryIds.slice(0, targetIndex)) !== targetPrefixHash) {
+  if (
+    hashUndoPrefix(currentEntryIds.slice(0, targetIndex)) !== targetPrefixHash
+  ) {
     return {
       compatible: false,
-      direction: "none",
+      direction: 'none',
       steps: 0,
       traversedEntryIds: [],
       unsafeEntryIds: [],
-      reason: "The model history branch has changed since this operation was recorded.",
+      reason:
+        'The model history branch has changed since this operation was recorded.',
     };
   }
 
-  const direction = targetIndex < currentIndex ? "undo" : targetIndex > currentIndex ? "redo" : "none";
+  const direction =
+    targetIndex < currentIndex
+      ? 'undo'
+      : targetIndex > currentIndex
+        ? 'redo'
+        : 'none';
   const start = Math.min(currentIndex, targetIndex);
   const end = Math.max(currentIndex, targetIndex);
   const traversedEntryIds = currentEntryIds.slice(start, end);
-  const unsafeEntryIds = traversedEntryIds.filter((entryId) => {
+  const unsafeEntryIds = traversedEntryIds.filter(entryId => {
     const owner = ownership.get(entryId);
-    return !owner || owner.source === "user" || owner.source === "unknown";
+    return !owner || owner.source === 'user' || owner.source === 'unknown';
   });
 
   return {

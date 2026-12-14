@@ -1,4 +1,4 @@
-import type { Bounds3, Vector3Tuple } from "@/lib/spatialRelations";
+import type {Bounds3, Vector3Tuple} from '@/lib/spatialRelations';
 
 export interface Triangle3 {
   a: Vector3Tuple;
@@ -47,16 +47,17 @@ export function vectorLength(vector: Vector3Tuple): number {
 
 export function normalizeVector(vector: Vector3Tuple): Vector3Tuple {
   const length = vectorLength(vector);
-  if (length <= EPSILON) throw new Error("Cannot normalize a zero-length vector.");
+  if (length <= EPSILON)
+    throw new Error('Cannot normalize a zero-length vector.');
   return multiply(vector, 1 / length);
 }
 
 /** Closest point on a triangle using the Voronoi-region method. */
 export function closestPointOnTriangle(
   point: Vector3Tuple,
-  triangle: Triangle3
+  triangle: Triangle3,
 ): Vector3Tuple {
-  const { a, b, c } = triangle;
+  const {a, b, c} = triangle;
   const ab = subtract(b, a);
   const ac = subtract(c, a);
   const ap = subtract(point, a);
@@ -87,7 +88,7 @@ export function closestPointOnTriangle(
   const va = d3 * d6 - d5 * d4;
   if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) {
     const edge = subtract(c, b);
-    return add(b, multiply(edge, (d4 - d3) / ((d4 - d3) + (d5 - d6))));
+    return add(b, multiply(edge, (d4 - d3) / (d4 - d3 + (d5 - d6))));
   }
 
   const denominator = 1 / (va + vb + vc);
@@ -100,7 +101,7 @@ function closestPointsOnSegments(
   firstStart: Vector3Tuple,
   firstEnd: Vector3Tuple,
   secondStart: Vector3Tuple,
-  secondEnd: Vector3Tuple
+  secondEnd: Vector3Tuple,
 ): ClosestPointsResult {
   const firstDirection = subtract(firstEnd, firstStart);
   const secondDirection = subtract(secondEnd, secondStart);
@@ -139,7 +140,7 @@ function closestPointsOnSegments(
 
   return distanceBetweenPoints(
     add(firstStart, multiply(firstDirection, firstAmount)),
-    add(secondStart, multiply(secondDirection, secondAmount))
+    add(secondStart, multiply(secondDirection, secondAmount)),
   );
 }
 
@@ -155,7 +156,7 @@ function cross(a: Vector3Tuple, b: Vector3Tuple): Vector3Tuple {
 function segmentTriangleIntersection(
   start: Vector3Tuple,
   end: Vector3Tuple,
-  triangle: Triangle3
+  triangle: Triangle3,
 ): Vector3Tuple | null {
   const direction = subtract(end, start);
   const edge1 = subtract(triangle.b, triangle.a);
@@ -177,7 +178,7 @@ function segmentTriangleIntersection(
 
 export function distanceBetweenPoints(
   first: Vector3Tuple,
-  second: Vector3Tuple
+  second: Vector3Tuple,
 ): ClosestPointsResult {
   return {
     first: [...first],
@@ -188,7 +189,7 @@ export function distanceBetweenPoints(
 
 export function closestPointOnTriangles(
   point: Vector3Tuple,
-  triangles: readonly Triangle3[]
+  triangles: readonly Triangle3[],
 ): ClosestPointsResult | null {
   let best: ClosestPointsResult | null = null;
   for (const triangle of triangles) {
@@ -201,7 +202,7 @@ export function closestPointOnTriangles(
 
 export function closestPointsBetweenTriangles(
   first: Triangle3,
-  second: Triangle3
+  second: Triangle3,
 ): ClosestPointsResult {
   let best: ClosestPointsResult | null = null;
   const consider = (candidate: ClosestPointsResult): void => {
@@ -238,12 +239,14 @@ export function closestPointsBetweenTriangles(
   }
   for (const firstEdge of firstEdges) {
     for (const secondEdge of secondEdges) {
-      consider(closestPointsOnSegments(
-        firstEdge[0],
-        firstEdge[1],
-        secondEdge[0],
-        secondEdge[1]
-      ));
+      consider(
+        closestPointsOnSegments(
+          firstEdge[0],
+          firstEdge[1],
+          secondEdge[0],
+          secondEdge[1],
+        ),
+      );
     }
   }
   return best!;
@@ -252,14 +255,17 @@ export function closestPointsBetweenTriangles(
 export function closestPointsBetweenTriangleSets(
   first: readonly Triangle3[],
   second: readonly Triangle3[],
-  maxComparisons = 1_000_000
+  maxComparisons = 1_000_000,
 ): ClosestPointsResult | null {
   if (first.length === 0 || second.length === 0) return null;
   if (first.length * second.length > maxComparisons) return null;
   let best: ClosestPointsResult | null = null;
   for (const firstTriangle of first) {
     for (const secondTriangle of second) {
-      const candidate = closestPointsBetweenTriangles(firstTriangle, secondTriangle);
+      const candidate = closestPointsBetweenTriangles(
+        firstTriangle,
+        secondTriangle,
+      );
       if (!best || candidate.distance < best.distance) best = candidate;
       if (best.distance <= EPSILON) return best;
     }
@@ -269,13 +275,13 @@ export function closestPointsBetweenTriangleSets(
 
 export function closestPointOnBounds(
   point: Vector3Tuple,
-  bounds: Bounds3
+  bounds: Bounds3,
 ): Vector3Tuple {
   const clamped = point.map((value, index) =>
-    Math.max(bounds.min[index], Math.min(bounds.max[index], value))
+    Math.max(bounds.min[index], Math.min(bounds.max[index], value)),
   ) as Vector3Tuple;
   const strictlyInside = point.every(
-    (value, index) => value > bounds.min[index] && value < bounds.max[index]
+    (value, index) => value > bounds.min[index] && value < bounds.max[index],
   );
   if (!strictlyInside) return clamped;
 
@@ -302,7 +308,7 @@ export function closestPointOnBounds(
 
 export function closestPointsBetweenBounds(
   first: Bounds3,
-  second: Bounds3
+  second: Bounds3,
 ): ClosestPointsResult {
   const firstPoint: Vector3Tuple = [0, 0, 0];
   const secondPoint: Vector3Tuple = [0, 0, 0];
@@ -326,21 +332,20 @@ function rotateJacobi(
   matrix: number[][],
   vectors: number[][],
   p: number,
-  q: number
+  q: number,
 ): void {
   if (Math.abs(matrix[p][q]) <= EPSILON) return;
-  const angle = 0.5 * Math.atan2(
-    2 * matrix[p][q],
-    matrix[q][q] - matrix[p][p]
-  );
+  const angle = 0.5 * Math.atan2(2 * matrix[p][q], matrix[q][q] - matrix[p][p]);
   const cosine = Math.cos(angle);
   const sine = Math.sin(angle);
 
   const app = matrix[p][p];
   const aqq = matrix[q][q];
   const apq = matrix[p][q];
-  matrix[p][p] = cosine * cosine * app - 2 * sine * cosine * apq + sine * sine * aqq;
-  matrix[q][q] = sine * sine * app + 2 * sine * cosine * apq + cosine * cosine * aqq;
+  matrix[p][p] =
+    cosine * cosine * app - 2 * sine * cosine * apq + sine * sine * aqq;
+  matrix[q][q] =
+    sine * sine * app + 2 * sine * cosine * apq + cosine * cosine * aqq;
   matrix[p][q] = matrix[q][p] = 0;
 
   for (let index = 0; index < 3; index += 1) {
@@ -359,12 +364,13 @@ function rotateJacobi(
 }
 
 /** Principal world-space geometry axis based on the vertex covariance matrix. */
-export function principalAxis(points: readonly Vector3Tuple[]): PrincipalAxisResult | null {
+export function principalAxis(
+  points: readonly Vector3Tuple[],
+): PrincipalAxisResult | null {
   if (points.length < 2) return null;
-  const mean = points.reduce<Vector3Tuple>(
-    (sum, point) => add(sum, point),
-    [0, 0, 0]
-  ).map((value) => value / points.length) as Vector3Tuple;
+  const mean = points
+    .reduce<Vector3Tuple>((sum, point) => add(sum, point), [0, 0, 0])
+    .map(value => value / points.length) as Vector3Tuple;
   const covariance = [
     [0, 0, 0],
     [0, 0, 0],
@@ -390,17 +396,23 @@ export function principalAxis(points: readonly Vector3Tuple[]): PrincipalAxisRes
     [0, 0, 1],
   ];
   for (let iteration = 0; iteration < 24; iteration += 1) {
-    const pairs = [[0, 1], [0, 2], [1, 2]] as const;
+    const pairs = [
+      [0, 1],
+      [0, 2],
+      [1, 2],
+    ] as const;
     const [p, q] = pairs.reduce((best, pair) =>
       Math.abs(covariance[pair[0]][pair[1]]) >
-      Math.abs(covariance[best[0]][best[1]]) ? pair : best
+      Math.abs(covariance[best[0]][best[1]])
+        ? pair
+        : best,
     );
     if (Math.abs(covariance[p][q]) <= EPSILON) break;
     rotateJacobi(covariance, eigenvectors, p, q);
   }
 
   const ordered = [0, 1, 2]
-    .map((index) => ({
+    .map(index => ({
       value: covariance[index][index],
       vector: [
         eigenvectors[0][index],
@@ -413,18 +425,19 @@ export function principalAxis(points: readonly Vector3Tuple[]): PrincipalAxisRes
 
   let direction = normalizeVector(ordered[0].vector);
   const dominantIndex = [0, 1, 2].reduce((best, index) =>
-    Math.abs(direction[index]) > Math.abs(direction[best]) ? index : best
+    Math.abs(direction[index]) > Math.abs(direction[best]) ? index : best,
   );
   if (direction[dominantIndex] < 0) direction = multiply(direction, -1);
-  const projections = points.map((point) => dot(point, direction));
+  const projections = points.map(point => dot(point, direction));
   const extent = Math.max(...projections) - Math.min(...projections);
-  const ambiguous = Math.abs(ordered[0].value - ordered[1].value) <=
+  const ambiguous =
+    Math.abs(ordered[0].value - ordered[1].value) <=
     Math.max(1, ordered[0].value) * 1e-6;
 
   return {
     direction,
     extent,
-    eigenvalues: ordered.map(({ value }) => value) as Vector3Tuple,
+    eigenvalues: ordered.map(({value}) => value) as Vector3Tuple,
     ambiguous,
   };
 }
@@ -432,14 +445,14 @@ export function principalAxis(points: readonly Vector3Tuple[]): PrincipalAxisRes
 export function angleBetweenVectors(
   first: Vector3Tuple,
   second: Vector3Tuple,
-  undirected: boolean
-): { degrees: number; radians: number; dot: number } {
+  undirected: boolean,
+): {degrees: number; radians: number; dot: number} {
   const firstUnit = normalizeVector(first);
   const secondUnit = normalizeVector(second);
   let cosine = Math.max(-1, Math.min(1, dot(firstUnit, secondUnit)));
   if (undirected) cosine = Math.abs(cosine);
   const radians = Math.acos(cosine);
-  return { radians, degrees: radians * 180 / Math.PI, dot: cosine };
+  return {radians, degrees: (radians * 180) / Math.PI, dot: cosine};
 }
 
 export interface CoplanarTriangleOverlap {
@@ -456,27 +469,29 @@ interface Point2 {
 }
 
 function projectPoint(point: Vector3Tuple, droppedAxis: number): Point2 {
-  const axes = [0, 1, 2].filter((axis) => axis !== droppedAxis);
-  return { x: point[axes[0]], y: point[axes[1]] };
+  const axes = [0, 1, 2].filter(axis => axis !== droppedAxis);
+  return {x: point[axes[0]], y: point[axes[1]]};
 }
 
 function cross2(start: Point2, end: Point2, point: Point2): number {
-  return (end.x - start.x) * (point.y - start.y) -
-    (end.y - start.y) * (point.x - start.x);
+  return (
+    (end.x - start.x) * (point.y - start.y) -
+    (end.y - start.y) * (point.x - start.x)
+  );
 }
 
 function lineIntersection(
   firstStart: Point2,
   firstEnd: Point2,
   secondStart: Point2,
-  secondEnd: Point2
+  secondEnd: Point2,
 ): Point2 {
   const firstX = firstEnd.x - firstStart.x;
   const firstY = firstEnd.y - firstStart.y;
   const secondX = secondEnd.x - secondStart.x;
   const secondY = secondEnd.y - secondStart.y;
   const denominator = firstX * secondY - firstY * secondX;
-  if (Math.abs(denominator) <= EPSILON) return { ...firstEnd };
+  if (Math.abs(denominator) <= EPSILON) return {...firstEnd};
   const offsetX = secondStart.x - firstStart.x;
   const offsetY = secondStart.y - firstStart.y;
   const amount = (offsetX * secondY - offsetY * secondX) / denominator;
@@ -495,9 +510,11 @@ function clippedTriangleArea(subject: Point2[], clip: Point2[]): number {
     const input = polygon;
     polygon = [];
     let previous = input[input.length - 1];
-    let previousInside = orientation * cross2(clipStart, clipEnd, previous) >= -EPSILON;
+    let previousInside =
+      orientation * cross2(clipStart, clipEnd, previous) >= -EPSILON;
     for (const current of input) {
-      const currentInside = orientation * cross2(clipStart, clipEnd, current) >= -EPSILON;
+      const currentInside =
+        orientation * cross2(clipStart, clipEnd, current) >= -EPSILON;
       if (currentInside !== previousInside) {
         polygon.push(lineIntersection(previous, current, clipStart, clipEnd));
       }
@@ -529,7 +546,7 @@ export function findCoplanarTriangleOverlaps(
     minimumOverlapArea?: number;
     maxComparisons?: number;
     maxResults?: number;
-  } = {}
+  } = {},
 ): {
   comparisons: number;
   truncated: boolean;
@@ -538,7 +555,8 @@ export function findCoplanarTriangleOverlaps(
   overlaps: CoplanarTriangleOverlap[];
 } {
   const distanceTolerance = options.distanceTolerance ?? 0.0001;
-  const angleTolerance = (options.angleToleranceDegrees ?? 0.1) * Math.PI / 180;
+  const angleTolerance =
+    ((options.angleToleranceDegrees ?? 0.1) * Math.PI) / 180;
   const minimumOverlapArea = options.minimumOverlapArea ?? 0.000001;
   const maxComparisons = options.maxComparisons ?? 200_000;
   const maxResults = options.maxResults ?? 100;
@@ -550,15 +568,18 @@ export function findCoplanarTriangleOverlaps(
     const firstTriangle = first[firstIndex];
     const firstNormalRaw = cross(
       subtract(firstTriangle.b, firstTriangle.a),
-      subtract(firstTriangle.c, firstTriangle.a)
+      subtract(firstTriangle.c, firstTriangle.a),
     );
     if (vectorLength(firstNormalRaw) <= EPSILON) continue;
     const firstNormal = normalizeVector(firstNormalRaw);
     const droppedAxis = [0, 1, 2].reduce((best, axis) =>
-      Math.abs(firstNormal[axis]) > Math.abs(firstNormal[best]) ? axis : best
+      Math.abs(firstNormal[axis]) > Math.abs(firstNormal[best]) ? axis : best,
     );
-    const firstProjected = [firstTriangle.a, firstTriangle.b, firstTriangle.c]
-      .map((point) => projectPoint(point, droppedAxis));
+    const firstProjected = [
+      firstTriangle.a,
+      firstTriangle.b,
+      firstTriangle.c,
+    ].map(point => projectPoint(point, droppedAxis));
 
     for (let secondIndex = 0; secondIndex < second.length; secondIndex++) {
       if (comparisons >= maxComparisons) {
@@ -574,22 +595,30 @@ export function findCoplanarTriangleOverlaps(
       const secondTriangle = second[secondIndex];
       const secondNormalRaw = cross(
         subtract(secondTriangle.b, secondTriangle.a),
-        subtract(secondTriangle.c, secondTriangle.a)
+        subtract(secondTriangle.c, secondTriangle.a),
       );
       if (vectorLength(secondNormalRaw) <= EPSILON) continue;
       const secondNormal = normalizeVector(secondNormalRaw);
-      if (Math.abs(dot(firstNormal, secondNormal)) < minimumParallelDot) continue;
+      if (Math.abs(dot(firstNormal, secondNormal)) < minimumParallelDot)
+        continue;
 
-      const offsets = [secondTriangle.a, secondTriangle.b, secondTriangle.c]
-        .map((point) => Math.abs(dot(subtract(point, firstTriangle.a), firstNormal)));
+      const offsets = [
+        secondTriangle.a,
+        secondTriangle.b,
+        secondTriangle.c,
+      ].map(point =>
+        Math.abs(dot(subtract(point, firstTriangle.a), firstNormal)),
+      );
       const maximumPlaneOffset = Math.max(...offsets);
       if (maximumPlaneOffset > distanceTolerance) continue;
       const projectedArea = clippedTriangleArea(
         firstProjected,
-        [secondTriangle.a, secondTriangle.b, secondTriangle.c]
-          .map((point) => projectPoint(point, droppedAxis))
+        [secondTriangle.a, secondTriangle.b, secondTriangle.c].map(point =>
+          projectPoint(point, droppedAxis),
+        ),
       );
-      const overlapArea = projectedArea / Math.max(Math.abs(firstNormal[droppedAxis]), EPSILON);
+      const overlapArea =
+        projectedArea / Math.max(Math.abs(firstNormal[droppedAxis]), EPSILON);
       if (overlapArea <= minimumOverlapArea) continue;
       overlaps.push({
         first_triangle: firstIndex,

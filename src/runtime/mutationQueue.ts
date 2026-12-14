@@ -7,7 +7,7 @@ let tail: Promise<void> = Promise.resolve();
 export async function runMutation<T>(operation: () => Promise<T>): Promise<T> {
   const previous = tail;
   let release!: () => void;
-  tail = new Promise<void>((resolve) => {
+  tail = new Promise<void>(resolve => {
     release = resolve;
   });
 

@@ -1,4 +1,4 @@
-import { builtinModules, createRequire } from "node:module";
+import {builtinModules, createRequire} from 'node:module';
 
 export interface ExpectedPluginIdentity {
   id: string;
@@ -12,53 +12,53 @@ interface RegisteredPlugin {
 
 const localRequire = createRequire(import.meta.url);
 const nativeModuleNames = new Set(
-  builtinModules.flatMap((name) => [name, name.replace(/^node:/, "")])
+  builtinModules.flatMap(name => [name, name.replace(/^node:/, '')]),
 );
 
 const blockbenchNativeModuleNames = new Set([
-  "buffer",
-  "child_process",
-  "clipboard",
-  "constants",
-  "crypto",
-  "dialog",
-  "events",
-  "fs",
-  "https",
-  "net",
-  "os",
-  "path",
-  "perf_hooks",
-  "process",
-  "querystring",
-  "shell",
-  "stream",
-  "string_decoder",
-  "timers",
-  "tls",
-  "url",
-  "util",
-  "v8",
-  "zlib",
+  'buffer',
+  'child_process',
+  'clipboard',
+  'constants',
+  'crypto',
+  'dialog',
+  'events',
+  'fs',
+  'https',
+  'net',
+  'os',
+  'path',
+  'perf_hooks',
+  'process',
+  'querystring',
+  'shell',
+  'stream',
+  'string_decoder',
+  'timers',
+  'tls',
+  'url',
+  'util',
+  'v8',
+  'zlib',
 ]);
 
 function verifyNativeModuleRequests(source: string): void {
   const requestPattern = /\brequireNativeModule\s*\(\s*(["'])([^"']+)\1/g;
   for (const match of source.matchAll(requestPattern)) {
     const requested = match[2];
-    const normalized = requested.replace(/^node:/, "");
+    const normalized = requested.replace(/^node:/, '');
     if (!blockbenchNativeModuleNames.has(normalized)) {
       throw new Error(
-        `Standalone plugin requests unsupported Blockbench native module ${JSON.stringify(requested)}.`
+        `Standalone plugin requests unsupported Blockbench native module ${JSON.stringify(requested)}.`,
       );
     }
   }
 }
 
 function requireNativeOnly(moduleName: unknown): unknown {
-  if (typeof moduleName !== "string" || !nativeModuleNames.has(moduleName)) {
+  if (typeof moduleName !== 'string' || !nativeModuleNames.has(moduleName)) {
     throw new Error(
-      `Standalone plugin attempted to resolve non-native runtime module ${JSON.stringify(moduleName)}.`
+      `Standalone plugin attempted to resolve non-native runtime module ${JSON.stringify(moduleName)}.`,
     );
   }
   return localRequire(moduleName);
@@ -71,9 +71,9 @@ function createInertHostValue(): unknown {
     apply: () => inert,
     construct: () => inert as object,
     get: (_target, property) => {
-      if (property === "then") return undefined;
+      if (property === 'then') return undefined;
       if (property === Symbol.iterator) return function* emptyIterator() {};
-      if (property === Symbol.toPrimitive) return () => "";
+      if (property === Symbol.toPrimitive) return () => '';
       return inert;
     },
     set: () => true,
@@ -89,14 +89,16 @@ function createInertHostValue(): unknown {
  */
 export function verifyBlockbenchPluginArtifact(
   source: string,
-  expected: ExpectedPluginIdentity
+  expected: ExpectedPluginIdentity,
 ): RegisteredPlugin {
   verifyNativeModuleRequests(source);
   const registrations: RegisteredPlugin[] = [];
   const pluginApi = {
     register(id: unknown, metadata: unknown) {
-      if (typeof id !== "string" || !metadata || typeof metadata !== "object") {
-        throw new Error("Plugin.register() must receive a string ID and metadata object.");
+      if (typeof id !== 'string' || !metadata || typeof metadata !== 'object') {
+        throw new Error(
+          'Plugin.register() must receive a string ID and metadata object.',
+        );
       }
       registrations.push({
         id,
@@ -117,10 +119,10 @@ export function verifyBlockbenchPluginArtifact(
     BBPlugin: pluginApi,
     Plugin: pluginApi,
     // Optional integrations must remain disabled during artifact evaluation.
-    Settings: { get: () => undefined, structure: {}, stored: {} },
-    Plugins: { installed: [] },
+    Settings: {get: () => undefined, structure: {}, stored: {}},
+    Plugins: {installed: []},
     localStorage: storage,
-    console: { ...console, log: () => undefined },
+    console: {...console, log: () => undefined},
     module: undefined,
     exports: undefined,
     define: undefined,
@@ -138,34 +140,37 @@ export function verifyBlockbenchPluginArtifact(
   });
 
   const execute = new Function(
-    "sandbox",
-    `with (sandbox) {\n${source}\n}\n//# sourceURL=blockbench-mcp-artifact-verification.js`
+    'sandbox',
+    `with (sandbox) {\n${source}\n}\n//# sourceURL=blockbench-mcp-artifact-verification.js`,
   );
 
   try {
     execute(sandbox);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    throw new Error(`Standalone Blockbench plugin evaluation failed: ${message}`, {
-      cause: error,
-    });
+    throw new Error(
+      `Standalone Blockbench plugin evaluation failed: ${message}`,
+      {
+        cause: error,
+      },
+    );
   }
 
   if (registrations.length !== 1) {
     throw new Error(
-      `Expected one plugin registration, received ${registrations.length}.`
+      `Expected one plugin registration, received ${registrations.length}.`,
     );
   }
 
   const registration = registrations[0];
   if (registration.id !== expected.id) {
     throw new Error(
-      `Expected plugin ID '${expected.id}', received '${registration.id}'.`
+      `Expected plugin ID '${expected.id}', received '${registration.id}'.`,
     );
   }
   if (registration.metadata.version !== expected.version) {
     throw new Error(
-      `Expected plugin version '${expected.version}', received ${JSON.stringify(registration.metadata.version)}.`
+      `Expected plugin version '${expected.version}', received ${JSON.stringify(registration.metadata.version)}.`,
     );
   }
 

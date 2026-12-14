@@ -7,27 +7,24 @@ import {
   type AuditSource,
   type AuditStatus,
   type UndoOwnership,
-} from "@/lib/auditCore";
-import {
-  DEFAULT_AUDIT_RETENTION,
-  getAuditRetention,
-} from "@/lib/pluginSettings";
-import { LEGACY_AUDIT_DATABASE_NAME } from "@/lib/brandingMigration";
+} from '@/lib/auditCore';
+import {DEFAULT_AUDIT_RETENTION, getAuditRetention} from '@/lib/pluginSettings';
+import {LEGACY_AUDIT_DATABASE_NAME} from '@/lib/brandingMigration';
 
 function openProjectByUuid(uuid: string): ModelProject | null {
-  const matches = ModelProject.all.filter((project) => project.uuid === uuid);
+  const matches = ModelProject.all.filter(project => project.uuid === uuid);
   if (matches.length > 1) {
     throw new Error(`Project UUID "${uuid}" is duplicated across open tabs.`);
   }
   return matches[0] ?? null;
 }
 
-export type { AuditSource, AuditStatus } from "@/lib/auditCore";
+export type {AuditSource, AuditStatus} from '@/lib/auditCore';
 
-const DATABASE_NAME = "blockbench_mcp_audit";
+const DATABASE_NAME = 'blockbench_mcp_audit';
 const DATABASE_VERSION = 1;
-const OPERATIONS_STORE = "operations";
-const DETAILS_STORE = "details";
+const OPERATIONS_STORE = 'operations';
+const DETAILS_STORE = 'details';
 const PRUNE_INTERVAL = 100;
 
 export interface AuditUndoPoint {
@@ -71,7 +68,7 @@ export interface AuditUndoEntryDetail {
   action: string;
   type: string;
   time: number;
-  ownerSource: AuditSource | "unknown";
+  ownerSource: AuditSource | 'unknown';
 }
 
 export interface AuditOperationDetails {
@@ -86,10 +83,10 @@ export interface AuditQuery {
   page: number;
   pageSize: number;
   search?: string;
-  source?: AuditSource | "all";
-  status?: AuditStatus | "all";
-  projectId?: string | "all";
-  toolName?: string | "all";
+  source?: AuditSource | 'all';
+  status?: AuditStatus | 'all';
+  projectId?: string | 'all';
+  toolName?: string | 'all';
 }
 
 export interface AuditPage {
@@ -102,24 +99,24 @@ export interface AuditPage {
 
 export interface AuditTravelPlan {
   operationId: string;
-  phase: "before" | "after";
+  phase: 'before' | 'after';
   valid: boolean;
   reason?: string;
   projectId: string | null;
   projectName: string | null;
   currentIndex: number;
   targetIndex: number;
-  direction: "undo" | "redo" | "none";
+  direction: 'undo' | 'redo' | 'none';
   steps: number;
   unsafeCount: number;
   unsafeActions: string[];
 }
 
 export type AuditChange =
-  | { type: "records"; operationId?: string }
-  | { type: "project"; projectId: string | null }
-  | { type: "settings" }
-  | { type: "storage"; persistent: boolean; message?: string };
+  | {type: 'records'; operationId?: string}
+  | {type: 'project'; projectId: string | null}
+  | {type: 'settings'}
+  | {type: 'storage'; persistent: boolean; message?: string};
 
 interface RuntimeUndoSnapshot {
   point: AuditUndoPoint;
@@ -157,23 +154,26 @@ function createId(): string {
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
+    request.onerror = () =>
+      reject(request.error ?? new Error('IndexedDB request failed'));
   });
 }
 
 function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
-    transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction failed'));
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
   });
 }
 
 async function migrateLegacyAuditDatabase(target: IDBDatabase): Promise<void> {
   if (
-    typeof indexedDB.databases !== "function" ||
+    typeof indexedDB.databases !== 'function' ||
     !(await indexedDB.databases()).some(
-      (database) => database.name === LEGACY_AUDIT_DATABASE_NAME
+      database => database.name === LEGACY_AUDIT_DATABASE_NAME,
     )
   ) {
     return;
@@ -183,7 +183,9 @@ async function migrateLegacyAuditDatabase(target: IDBDatabase): Promise<void> {
     const request = indexedDB.open(LEGACY_AUDIT_DATABASE_NAME);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () =>
-      reject(request.error ?? new Error("Unable to open the legacy audit database"));
+      reject(
+        request.error ?? new Error('Unable to open the legacy audit database'),
+      );
   });
 
   try {
@@ -196,32 +198,32 @@ async function migrateLegacyAuditDatabase(target: IDBDatabase): Promise<void> {
 
     const readTransaction = legacy.transaction(
       [OPERATIONS_STORE, DETAILS_STORE],
-      "readonly"
+      'readonly',
     );
     const readDone = transactionDone(readTransaction);
     const [summaries, details] = await Promise.all([
       requestResult(
         readTransaction.objectStore(OPERATIONS_STORE).getAll() as IDBRequest<
           AuditOperationSummary[]
-        >
+        >,
       ),
       requestResult(
         readTransaction.objectStore(DETAILS_STORE).getAll() as IDBRequest<
           AuditOperationDetails[]
-        >
+        >,
       ),
     ]);
     await readDone;
 
     const writeTransaction = target.transaction(
       [OPERATIONS_STORE, DETAILS_STORE],
-      "readwrite"
+      'readwrite',
     );
-    summaries.forEach((summary) =>
-      writeTransaction.objectStore(OPERATIONS_STORE).put(summary)
+    summaries.forEach(summary =>
+      writeTransaction.objectStore(OPERATIONS_STORE).put(summary),
     );
-    details.forEach((detail) =>
-      writeTransaction.objectStore(DETAILS_STORE).put(detail)
+    details.forEach(detail =>
+      writeTransaction.objectStore(DETAILS_STORE).put(detail),
     );
     await transactionDone(writeTransaction);
   } finally {
@@ -232,17 +234,35 @@ async function migrateLegacyAuditDatabase(target: IDBDatabase): Promise<void> {
     const request = indexedDB.deleteDatabase(LEGACY_AUDIT_DATABASE_NAME);
     request.onsuccess = () => resolve();
     request.onerror = () =>
-      reject(request.error ?? new Error("Unable to remove the migrated audit database"));
+      reject(
+        request.error ??
+          new Error('Unable to remove the migrated audit database'),
+      );
     request.onblocked = () =>
-      reject(new Error("Removing the migrated audit database was blocked"));
+      reject(new Error('Removing the migrated audit database was blocked'));
   });
 }
 
-function matchesAuditQuery(item: AuditOperationSummary, query: AuditQuery): boolean {
-  if (query.source && query.source !== "all" && item.source !== query.source) return false;
-  if (query.status && query.status !== "all" && item.status !== query.status) return false;
-  if (query.projectId && query.projectId !== "all" && item.projectId !== query.projectId) return false;
-  if (query.toolName && query.toolName !== "all" && item.toolName !== query.toolName) return false;
+function matchesAuditQuery(
+  item: AuditOperationSummary,
+  query: AuditQuery,
+): boolean {
+  if (query.source && query.source !== 'all' && item.source !== query.source)
+    return false;
+  if (query.status && query.status !== 'all' && item.status !== query.status)
+    return false;
+  if (
+    query.projectId &&
+    query.projectId !== 'all' &&
+    item.projectId !== query.projectId
+  )
+    return false;
+  if (
+    query.toolName &&
+    query.toolName !== 'all' &&
+    item.toolName !== query.toolName
+  )
+    return false;
   const search = query.search?.trim().toLocaleLowerCase();
   return !search || item.searchText.includes(search);
 }
@@ -252,10 +272,13 @@ class AuditStore {
   private database: IDBDatabase | null = null;
   private memorySummaries = new Map<string, AuditOperationSummary>();
   private memoryDetails = new Map<string, AuditOperationDetails>();
-  private persistent = typeof indexedDB !== "undefined";
+  private persistent = typeof indexedDB !== 'undefined';
 
   constructor(
-    private readonly onStorageChange?: (persistent: boolean, message?: string) => void
+    private readonly onStorageChange?: (
+      persistent: boolean,
+      message?: string,
+    ) => void,
   ) {}
 
   isPersistent(): boolean {
@@ -263,7 +286,10 @@ class AuditStore {
   }
 
   async ready(): Promise<void> {
-    if (!this.persistent) throw new Error("IndexedDB is unavailable; audit history is session-only.");
+    if (!this.persistent)
+      throw new Error(
+        'IndexedDB is unavailable; audit history is session-only.',
+      );
     await this.openDatabase();
   }
 
@@ -292,9 +318,9 @@ class AuditStore {
   private openDatabase(): Promise<IDBDatabase> {
     if (this.database) return Promise.resolve(this.database);
     if (this.databasePromise) return this.databasePromise;
-    if (typeof indexedDB === "undefined") {
+    if (typeof indexedDB === 'undefined') {
       this.persistent = false;
-      return Promise.reject(new Error("IndexedDB is unavailable"));
+      return Promise.reject(new Error('IndexedDB is unavailable'));
     }
 
     this.databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -302,15 +328,17 @@ class AuditStore {
       request.onupgradeneeded = () => {
         const database = request.result;
         if (!database.objectStoreNames.contains(OPERATIONS_STORE)) {
-          const operations = database.createObjectStore(OPERATIONS_STORE, { keyPath: "id" });
-          operations.createIndex("sortKey", "sortKey", { unique: true });
-          operations.createIndex("projectId", "projectId", { unique: false });
-          operations.createIndex("source", "source", { unique: false });
-          operations.createIndex("status", "status", { unique: false });
-          operations.createIndex("toolName", "toolName", { unique: false });
+          const operations = database.createObjectStore(OPERATIONS_STORE, {
+            keyPath: 'id',
+          });
+          operations.createIndex('sortKey', 'sortKey', {unique: true});
+          operations.createIndex('projectId', 'projectId', {unique: false});
+          operations.createIndex('source', 'source', {unique: false});
+          operations.createIndex('status', 'status', {unique: false});
+          operations.createIndex('toolName', 'toolName', {unique: false});
         }
         if (!database.objectStoreNames.contains(DETAILS_STORE)) {
-          database.createObjectStore(DETAILS_STORE, { keyPath: "id" });
+          database.createObjectStore(DETAILS_STORE, {keyPath: 'id'});
         }
       };
       request.onsuccess = () => {
@@ -325,8 +353,11 @@ class AuditStore {
           this.databasePromise = null;
         };
         void migrateLegacyAuditDatabase(database)
-          .catch((error) => {
-            console.warn("[Blockbench MCP] Could not migrate legacy audit history:", error);
+          .catch(error => {
+            console.warn(
+              '[Blockbench MCP] Could not migrate legacy audit history:',
+              error,
+            );
           })
           .finally(() => {
             this.database = database;
@@ -334,12 +365,13 @@ class AuditStore {
           });
       };
       request.onerror = () => {
-        const error = request.error ?? new Error("Unable to open the audit database");
+        const error =
+          request.error ?? new Error('Unable to open the audit database');
         this.useSessionStorage(error);
         reject(error);
       };
       request.onblocked = () => {
-        const error = new Error("The audit database upgrade is blocked");
+        const error = new Error('The audit database upgrade is blocked');
         this.useSessionStorage(error);
         reject(error);
       };
@@ -347,13 +379,19 @@ class AuditStore {
     return this.databasePromise;
   }
 
-  async put(summary: AuditOperationSummary, details: AuditOperationDetails): Promise<void> {
+  async put(
+    summary: AuditOperationSummary,
+    details: AuditOperationDetails,
+  ): Promise<void> {
     this.memorySummaries.set(summary.id, summary);
     this.memoryDetails.set(details.id, details);
     if (!this.persistent) return;
     try {
       const database = await this.openDatabase();
-      const transaction = database.transaction([OPERATIONS_STORE, DETAILS_STORE], "readwrite");
+      const transaction = database.transaction(
+        [OPERATIONS_STORE, DETAILS_STORE],
+        'readwrite',
+      );
       transaction.objectStore(OPERATIONS_STORE).put(summary);
       transaction.objectStore(DETAILS_STORE).put(details);
       await transactionDone(transaction);
@@ -368,9 +406,11 @@ class AuditStore {
     if (!this.persistent) return undefined;
     try {
       const database = await this.openDatabase();
-      const transaction = database.transaction(OPERATIONS_STORE, "readonly");
+      const transaction = database.transaction(OPERATIONS_STORE, 'readonly');
       const value = await requestResult(
-        transaction.objectStore(OPERATIONS_STORE).get(id) as IDBRequest<AuditOperationSummary | undefined>
+        transaction.objectStore(OPERATIONS_STORE).get(id) as IDBRequest<
+          AuditOperationSummary | undefined
+        >,
       );
       if (value) this.memorySummaries.set(value.id, value);
       return value;
@@ -386,9 +426,11 @@ class AuditStore {
     if (!this.persistent) return undefined;
     try {
       const database = await this.openDatabase();
-      const transaction = database.transaction(DETAILS_STORE, "readonly");
+      const transaction = database.transaction(DETAILS_STORE, 'readonly');
       const value = await requestResult(
-        transaction.objectStore(DETAILS_STORE).get(id) as IDBRequest<AuditOperationDetails | undefined>
+        transaction.objectStore(DETAILS_STORE).get(id) as IDBRequest<
+          AuditOperationDetails | undefined
+        >,
       );
       if (value) this.memoryDetails.set(value.id, value);
       return value;
@@ -400,9 +442,12 @@ class AuditStore {
 
   private queryMemory(query: AuditQuery): AuditPage {
     const page = Math.max(0, Math.floor(query.page || 0));
-    const pageSize = Math.max(1, Math.min(100, Math.floor(query.pageSize || 25)));
+    const pageSize = Math.max(
+      1,
+      Math.min(100, Math.floor(query.pageSize || 25)),
+    );
     const matching = Array.from(this.memorySummaries.values())
-      .filter((item) => matchesAuditQuery(item, query))
+      .filter(item => matchesAuditQuery(item, query))
       .sort((left, right) => right.sortKey.localeCompare(left.sortKey));
     const offset = page * pageSize;
     return {
@@ -417,32 +462,38 @@ class AuditStore {
   async query(query: AuditQuery): Promise<AuditPage> {
     if (!this.persistent) return this.queryMemory(query);
     const page = Math.max(0, Math.floor(query.page || 0));
-    const pageSize = Math.max(1, Math.min(100, Math.floor(query.pageSize || 25)));
+    const pageSize = Math.max(
+      1,
+      Math.min(100, Math.floor(query.pageSize || 25)),
+    );
     const offset = page * pageSize;
     try {
       const database = await this.openDatabase();
-      const transaction = database.transaction(OPERATIONS_STORE, "readonly");
-      const index = transaction.objectStore(OPERATIONS_STORE).index("sortKey");
-      const request = index.openCursor(null, "prev");
-      const items = await new Promise<AuditOperationSummary[]>((resolve, reject) => {
-        const matches: AuditOperationSummary[] = [];
-        let skipped = 0;
-        request.onerror = () => reject(request.error ?? new Error("Unable to read audit history"));
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor || matches.length >= pageSize + 1) {
-            resolve(matches);
-            return;
-          }
-          const item = cursor.value as AuditOperationSummary;
-          if (matchesAuditQuery(item, query)) {
-            if (skipped < offset) skipped += 1;
-            else matches.push(item);
-          }
-          cursor.continue();
-        };
-      });
-      items.forEach((item) => this.memorySummaries.set(item.id, item));
+      const transaction = database.transaction(OPERATIONS_STORE, 'readonly');
+      const index = transaction.objectStore(OPERATIONS_STORE).index('sortKey');
+      const request = index.openCursor(null, 'prev');
+      const items = await new Promise<AuditOperationSummary[]>(
+        (resolve, reject) => {
+          const matches: AuditOperationSummary[] = [];
+          let skipped = 0;
+          request.onerror = () =>
+            reject(request.error ?? new Error('Unable to read audit history'));
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (!cursor || matches.length >= pageSize + 1) {
+              resolve(matches);
+              return;
+            }
+            const item = cursor.value as AuditOperationSummary;
+            if (matchesAuditQuery(item, query)) {
+              if (skipped < offset) skipped += 1;
+              else matches.push(item);
+            }
+            cursor.continue();
+          };
+        },
+      );
+      items.forEach(item => this.memorySummaries.set(item.id, item));
       return {
         items: items.slice(0, pageSize),
         page,
@@ -462,7 +513,10 @@ class AuditStore {
     if (!this.persistent) return;
     try {
       const database = await this.openDatabase();
-      const transaction = database.transaction([OPERATIONS_STORE, DETAILS_STORE], "readwrite");
+      const transaction = database.transaction(
+        [OPERATIONS_STORE, DETAILS_STORE],
+        'readwrite',
+      );
       transaction.objectStore(OPERATIONS_STORE).clear();
       transaction.objectStore(DETAILS_STORE).clear();
       await transactionDone(transaction);
@@ -476,18 +530,27 @@ class AuditStore {
     if (!this.persistent) return;
     try {
       const database = await this.openDatabase();
-      const countTransaction = database.transaction(OPERATIONS_STORE, "readonly");
-      const count = await requestResult(countTransaction.objectStore(OPERATIONS_STORE).count());
+      const countTransaction = database.transaction(
+        OPERATIONS_STORE,
+        'readonly',
+      );
+      const count = await requestResult(
+        countTransaction.objectStore(OPERATIONS_STORE).count(),
+      );
       const removeCount = count - maximum;
       if (removeCount <= 0) return;
 
-      const transaction = database.transaction([OPERATIONS_STORE, DETAILS_STORE], "readwrite");
+      const transaction = database.transaction(
+        [OPERATIONS_STORE, DETAILS_STORE],
+        'readwrite',
+      );
       const operations = transaction.objectStore(OPERATIONS_STORE);
       const details = transaction.objectStore(DETAILS_STORE);
-      const request = operations.index("sortKey").openCursor(null, "next");
+      const request = operations.index('sortKey').openCursor(null, 'next');
       await new Promise<void>((resolve, reject) => {
         let removed = 0;
-        request.onerror = () => reject(request.error ?? new Error("Unable to prune audit history"));
+        request.onerror = () =>
+          reject(request.error ?? new Error('Unable to prune audit history'));
         request.onsuccess = () => {
           const cursor = request.result;
           if (!cursor || removed >= removeCount) {
@@ -518,8 +581,10 @@ class AuditStore {
 
 export class AuditConfirmationRequiredError extends Error {
   constructor(public readonly plan: AuditTravelPlan) {
-    super("This history move crosses user or unknown edits and requires confirmation.");
-    this.name = "AuditConfirmationRequiredError";
+    super(
+      'This history move crosses user or unknown edits and requires confirmation.',
+    );
+    this.name = 'AuditConfirmationRequiredError';
   }
 }
 
@@ -527,13 +592,19 @@ class AuditManager {
   readonly runtimeId = createId();
   private readonly listeners = new Set<(change: AuditChange) => void>();
   private readonly store = new AuditStore((persistent, message) => {
-    this.emit({ type: "storage", persistent, message });
+    this.emit({type: 'storage', persistent, message});
   });
   private readonly activeOperations = new Map<string, ActiveOperation>();
   private readonly activeOrder: string[] = [];
   private readonly entryIds = new WeakMap<object, string>();
-  private readonly ownershipByProject = new Map<string, Map<string, UndoOwnership>>();
-  private readonly blockbenchListeners: Array<{ event: string; callback: (data: any) => void }> = [];
+  private readonly ownershipByProject = new Map<
+    string,
+    Map<string, UndoOwnership>
+  >();
+  private readonly blockbenchListeners: Array<{
+    event: string;
+    callback: (data: any) => void;
+  }> = [];
   private writeQueue: Promise<void> = Promise.resolve();
   private completedSincePrune = 0;
   private setupComplete = false;
@@ -541,20 +612,20 @@ class AuditManager {
   setup(): void {
     if (this.setupComplete) return;
     this.setupComplete = true;
-    this.listen("finished_edit", () => this.onFinishedEdit());
-    this.listen("finished_selection_change", () => this.onFinishedEdit());
-    this.listen("select_project", () => {
-      this.emit({ type: "project", projectId: Project?.uuid ?? null });
+    this.listen('finished_edit', () => this.onFinishedEdit());
+    this.listen('finished_selection_change', () => this.onFinishedEdit());
+    this.listen('select_project', () => {
+      this.emit({type: 'project', projectId: Project?.uuid ?? null});
     });
 
     void this.store.ready().then(
-      () => this.emit({ type: "storage", persistent: true }),
-      (error) =>
+      () => this.emit({type: 'storage', persistent: true}),
+      error =>
         this.emit({
-          type: "storage",
+          type: 'storage',
           persistent: false,
           message: error instanceof Error ? error.message : String(error),
-        })
+        }),
     );
   }
 
@@ -562,7 +633,7 @@ class AuditManager {
     const api = Blockbench as unknown as {
       removeListener(event: string, callback: (data: any) => void): void;
     };
-    for (const { event, callback } of this.blockbenchListeners.splice(0)) {
+    for (const {event, callback} of this.blockbenchListeners.splice(0)) {
       api.removeListener(event, callback);
     }
     this.activeOperations.clear();
@@ -577,7 +648,7 @@ class AuditManager {
       on(event: string, callback: (data: any) => void): void;
     };
     api.on(event, callback);
-    this.blockbenchListeners.push({ event, callback });
+    this.blockbenchListeners.push({event, callback});
   }
 
   subscribe(listener: (change: AuditChange) => void): () => void {
@@ -609,11 +680,11 @@ class AuditManager {
 
   async clearHistory(): Promise<void> {
     await this.store.clear();
-    this.emit({ type: "records" });
+    this.emit({type: 'records'});
   }
 
   settingsChanged(): void {
-    this.emit({ type: "settings" });
+    this.emit({type: 'settings'});
     this.enqueueWrite(() => this.store.prune(this.retentionLimit()));
   }
 
@@ -624,7 +695,7 @@ class AuditManager {
     readOnly: boolean;
   }): AuditOperationHandle {
     return this.beginOperation({
-      source: "mcp",
+      source: 'mcp',
       toolName: options.toolName,
       title: options.title,
       args: options.args,
@@ -633,7 +704,11 @@ class AuditManager {
     });
   }
 
-  finishMcpOperation(handle: AuditOperationHandle, result?: unknown, error?: unknown): void {
+  finishMcpOperation(
+    handle: AuditOperationHandle,
+    result?: unknown,
+    error?: unknown,
+  ): void {
     this.finishOperation(handle, result, error);
   }
 
@@ -641,13 +716,17 @@ class AuditManager {
     const id = createId();
     const startedAt = Date.now();
     const readOnly = options.readOnly ?? false;
-    const beforeRuntime = this.captureUndoSnapshot(Project ?? null, undefined, !readOnly);
+    const beforeRuntime = this.captureUndoSnapshot(
+      Project ?? null,
+      undefined,
+      !readOnly,
+    );
     const summary: AuditOperationSummary = {
       id,
-      sortKey: `${startedAt.toString().padStart(13, "0")}:${id}`,
+      sortKey: `${startedAt.toString().padStart(13, '0')}:${id}`,
       runtimeId: this.runtimeId,
       source: options.source,
-      status: "running",
+      status: 'running',
       toolName: options.toolName,
       title: options.title,
       startedAt,
@@ -657,20 +736,20 @@ class AuditManager {
       projectId: beforeRuntime.point.projectId,
       projectName: beforeRuntime.point.projectName,
       argumentsSummary: summarizeAuditValue(options.args ?? {}),
-      resultSummary: "",
-      errorSummary: "",
+      resultSummary: '',
+      errorSummary: '',
       before: beforeRuntime.point,
       after: beforeRuntime.point,
       undoEntryCount: 0,
       undoDelta: 0,
       reversible: false,
-      searchText: "",
+      searchText: '',
     };
     const details: AuditOperationDetails = {
       id,
       argumentsText: stringifyAuditValue(options.args ?? {}),
-      resultText: "",
-      errorText: "",
+      resultText: '',
+      errorText: '',
       undoEntries: [],
     };
     this.refreshSearchText(summary);
@@ -684,16 +763,20 @@ class AuditManager {
     this.activeOperations.set(id, active);
     if (active.trackNativeEvents) this.activeOrder.push(id);
     this.persist(active);
-    return { id };
+    return {id};
   }
 
-  private finishOperation(handle: AuditOperationHandle, result?: unknown, error?: unknown): void {
+  private finishOperation(
+    handle: AuditOperationHandle,
+    result?: unknown,
+    error?: unknown,
+  ): void {
     const active = this.activeOperations.get(handle.id);
     if (!active) return;
     const afterRuntime = this.captureUndoSnapshot(
       Project ?? null,
       undefined,
-      !active.summary.readOnly
+      !active.summary.readOnly,
     );
     const finishedAt = Date.now();
     const sameProject =
@@ -707,33 +790,46 @@ class AuditManager {
       }
       const ownership = this.getOwnership(active.summary.projectId);
       for (const entryId of active.observedEntryIds) {
-        ownership.set(entryId, { source: active.summary.source, operationId: active.summary.id });
+        ownership.set(entryId, {
+          source: active.summary.source,
+          operationId: active.summary.id,
+        });
       }
     }
 
-    active.summary.status = error === undefined ? "success" : "error";
+    active.summary.status = error === undefined ? 'success' : 'error';
     active.summary.finishedAt = finishedAt;
-    active.summary.durationMs = Math.max(0, finishedAt - active.summary.startedAt);
+    active.summary.durationMs = Math.max(
+      0,
+      finishedAt - active.summary.startedAt,
+    );
     active.summary.after = afterRuntime.point;
-    active.summary.projectId = afterRuntime.point.projectId ?? active.beforeRuntime.point.projectId;
-    active.summary.projectName = afterRuntime.point.projectName ?? active.beforeRuntime.point.projectName;
-    active.summary.resultSummary = error === undefined ? summarizeAuditValue(result ?? "") : "";
-    active.summary.errorSummary = error === undefined ? "" : summarizeAuditValue(error);
+    active.summary.projectId =
+      afterRuntime.point.projectId ?? active.beforeRuntime.point.projectId;
+    active.summary.projectName =
+      afterRuntime.point.projectName ?? active.beforeRuntime.point.projectName;
+    active.summary.resultSummary =
+      error === undefined ? summarizeAuditValue(result ?? '') : '';
+    active.summary.errorSummary =
+      error === undefined ? '' : summarizeAuditValue(error);
     active.summary.undoEntryCount = active.observedEntryIds.size;
-    active.summary.undoDelta = !active.summary.readOnly && sameProject
-      ? afterRuntime.point.index - active.beforeRuntime.point.index
-      : 0;
+    active.summary.undoDelta =
+      !active.summary.readOnly && sameProject
+        ? afterRuntime.point.index - active.beforeRuntime.point.index
+        : 0;
     active.summary.reversible =
       !active.summary.readOnly &&
       sameProject &&
       active.beforeRuntime.point.runtimeId === this.runtimeId &&
       active.beforeRuntime.point.index !== afterRuntime.point.index;
-    active.details.resultText = error === undefined ? stringifyAuditValue(result ?? "") : "";
-    active.details.errorText = error === undefined ? "" : stringifyAuditValue(error);
+    active.details.resultText =
+      error === undefined ? stringifyAuditValue(result ?? '') : '';
+    active.details.errorText =
+      error === undefined ? '' : stringifyAuditValue(error);
     active.details.undoEntries = this.describeEntries(
       active.summary.projectId,
       afterRuntime,
-      active.observedEntryIds
+      active.observedEntryIds,
     );
     this.refreshSearchText(active.summary);
 
@@ -752,26 +848,26 @@ class AuditManager {
     summary.searchText = [
       summary.toolName,
       summary.title,
-      summary.projectName ?? "",
+      summary.projectName ?? '',
       summary.argumentsSummary,
       summary.resultSummary,
       summary.errorSummary,
       summary.source,
       summary.status,
     ]
-      .join(" ")
+      .join(' ')
       .toLocaleLowerCase();
   }
 
   private persist(active: ActiveOperation): void {
-    const summary = { ...active.summary };
+    const summary = {...active.summary};
     const details = {
       ...active.details,
-      undoEntries: active.details.undoEntries.map((entry) => ({ ...entry })),
+      undoEntries: active.details.undoEntries.map(entry => ({...entry})),
     };
     this.enqueueWrite(async () => {
       await this.store.put(summary, details);
-      this.emit({ type: "records", operationId: summary.id });
+      this.emit({type: 'records', operationId: summary.id});
     });
   }
 
@@ -792,7 +888,7 @@ class AuditManager {
   private captureUndoSnapshot(
     project: ModelProject | null,
     indexOverride?: number,
-    includeHistory = true
+    includeHistory = true,
   ): RuntimeUndoSnapshot {
     if (!project) {
       return {
@@ -810,35 +906,38 @@ class AuditManager {
       };
     }
     const history = project.undo?.history ?? [];
-    const index = Math.max(0, Math.min(history.length, indexOverride ?? project.undo?.index ?? 0));
+    const index = Math.max(
+      0,
+      Math.min(history.length, indexOverride ?? project.undo?.index ?? 0),
+    );
     if (!includeHistory) {
       return {
         point: {
           runtimeId: this.runtimeId,
           projectId: project.uuid,
-          projectName: project.name || "Untitled",
+          projectName: project.name || 'Untitled',
           index,
           total: history.length,
           // Read-only records are not restore points. Avoid hashing the full
           // Undo prefix merely to display their project and history position.
-          prefixHash: "read-only",
+          prefixHash: 'read-only',
           appliedEntryId: null,
           redoEntryId: null,
         },
         entryIds: [],
       };
     }
-    const entryIds = history.map((entry) => this.entryId(entry));
+    const entryIds = history.map(entry => this.entryId(entry));
     return {
       point: {
         runtimeId: this.runtimeId,
         projectId: project.uuid,
-        projectName: project.name || "Untitled",
+        projectName: project.name || 'Untitled',
         index,
         total: history.length,
         prefixHash: hashUndoPrefix(entryIds.slice(0, index)),
-        appliedEntryId: index > 0 ? entryIds[index - 1] ?? null : null,
-        redoEntryId: index < entryIds.length ? entryIds[index] ?? null : null,
+        appliedEntryId: index > 0 ? (entryIds[index - 1] ?? null) : null,
+        redoEntryId: index < entryIds.length ? (entryIds[index] ?? null) : null,
       },
       entryIds,
     };
@@ -862,7 +961,8 @@ class AuditManager {
       const active = this.activeOperations.get(this.activeOrder[index]);
       if (
         active?.trackNativeEvents &&
-        (active.beforeRuntime.point.projectId === projectId || active.summary.projectId === projectId)
+        (active.beforeRuntime.point.projectId === projectId ||
+          active.summary.projectId === projectId)
       ) {
         return active;
       }
@@ -888,13 +988,13 @@ class AuditManager {
       return;
     }
 
-    this.getOwnership(project.uuid).set(entryId, { source: "user" });
+    this.getOwnership(project.uuid).set(entryId, {source: 'user'});
   }
 
   private describeEntries(
     projectId: string | null,
     snapshot: RuntimeUndoSnapshot,
-    entryIds: ReadonlySet<string>
+    entryIds: ReadonlySet<string>,
   ): AuditUndoEntryDetail[] {
     if (!projectId || entryIds.size === 0) return [];
     const project = openProjectByUuid(projectId);
@@ -906,41 +1006,57 @@ class AuditManager {
       if (!entryIds.has(id)) return;
       details.push({
         id,
-        action: entry.action || "unnamed edit",
-        type: entry.type || "edit",
+        action: entry.action || 'unnamed edit',
+        type: entry.type || 'edit',
         time: entry.time || 0,
-        ownerSource: ownership.get(id)?.source ?? "unknown",
+        ownerSource: ownership.get(id)?.source ?? 'unknown',
       });
     });
     return details;
   }
 
-  async planTravel(operationId: string, phase: "before" | "after"): Promise<AuditTravelPlan> {
+  async planTravel(
+    operationId: string,
+    phase: 'before' | 'after',
+  ): Promise<AuditTravelPlan> {
     const summary = await this.store.getSummary(operationId);
-    if (!summary) return this.invalidPlan(operationId, phase, "Audit operation not found.");
+    if (!summary)
+      return this.invalidPlan(operationId, phase, 'Audit operation not found.');
     if (summary.readOnly) {
       return this.invalidPlan(
         operationId,
         phase,
-        "Read-only operations do not create restorable Undo states.",
-        phase === "before" ? summary.before : summary.after
+        'Read-only operations do not create restorable Undo states.',
+        phase === 'before' ? summary.before : summary.after,
       );
     }
-    const targetPoint = phase === "before" ? summary.before : summary.after;
+    const targetPoint = phase === 'before' ? summary.before : summary.after;
     if (!targetPoint.projectId) {
-      return this.invalidPlan(operationId, phase, "This operation is not attached to a model project.");
-    }
-    if (targetPoint.runtimeId !== this.runtimeId || summary.runtimeId !== this.runtimeId) {
       return this.invalidPlan(
         operationId,
         phase,
-        "This restore point expired after the plugin or Blockbench restarted.",
-        targetPoint
+        'This operation is not attached to a model project.',
+      );
+    }
+    if (
+      targetPoint.runtimeId !== this.runtimeId ||
+      summary.runtimeId !== this.runtimeId
+    ) {
+      return this.invalidPlan(
+        operationId,
+        phase,
+        'This restore point expired after the plugin or Blockbench restarted.',
+        targetPoint,
       );
     }
     const project = openProjectByUuid(targetPoint.projectId);
     if (!project) {
-      return this.invalidPlan(operationId, phase, "The model project is no longer open.", targetPoint);
+      return this.invalidPlan(
+        operationId,
+        phase,
+        'The model project is no longer open.',
+        targetPoint,
+      );
     }
     const current = this.captureUndoSnapshot(project);
     const ownership = this.getOwnership(project.uuid);
@@ -951,9 +1067,9 @@ class AuditManager {
       targetPrefixHash: targetPoint.prefixHash,
       ownership,
     });
-    const unsafeActions = check.unsafeEntryIds.map((entryId) => {
+    const unsafeActions = check.unsafeEntryIds.map(entryId => {
       const index = current.entryIds.indexOf(entryId);
-      return project.undo.history[index]?.action || "unknown edit";
+      return project.undo.history[index]?.action || 'unknown edit';
     });
     return {
       operationId,
@@ -961,7 +1077,7 @@ class AuditManager {
       valid: check.compatible,
       reason: check.reason,
       projectId: project.uuid,
-      projectName: project.name || "Untitled",
+      projectName: project.name || 'Untitled',
       currentIndex: current.point.index,
       targetIndex: targetPoint.index,
       direction: check.direction,
@@ -973,36 +1089,43 @@ class AuditManager {
 
   async applyTravel(
     operationId: string,
-    phase: "before" | "after",
-    allowUnsafe = false
+    phase: 'before' | 'after',
+    allowUnsafe = false,
   ): Promise<AuditTravelPlan> {
     const plan = await this.planTravel(operationId, phase);
-    if (!plan.valid) throw new Error(plan.reason || "This history state is no longer available.");
-    if (plan.unsafeCount > 0 && !allowUnsafe) throw new AuditConfirmationRequiredError(plan);
-    if (!plan.projectId) throw new Error("The history record has no model project.");
+    if (!plan.valid)
+      throw new Error(
+        plan.reason || 'This history state is no longer available.',
+      );
+    if (plan.unsafeCount > 0 && !allowUnsafe)
+      throw new AuditConfirmationRequiredError(plan);
+    if (!plan.projectId)
+      throw new Error('The history record has no model project.');
     const project = openProjectByUuid(plan.projectId);
-    if (!project) throw new Error("The model project is no longer open.");
+    if (!project) throw new Error('The model project is no longer open.');
     if (!project.selected && !project.select()) {
-      throw new Error(`Blockbench refused to select model \"${project.name}\".`);
+      throw new Error(
+        `Blockbench refused to select model \"${project.name}\".`,
+      );
     }
     if (plan.steps === 0) return plan;
 
     const handle = this.beginOperation({
-      source: "panel",
+      source: 'panel',
       toolName: `audit_restore_${phase}`,
-      title: `${phase === "before" ? "Restore before" : "Restore after"} recorded operation`,
-      args: { operationId, phase, allowUnsafe },
+      title: `${phase === 'before' ? 'Restore before' : 'Restore after'} recorded operation`,
+      args: {operationId, phase, allowUnsafe},
       readOnly: false,
       trackNativeEvents: true,
     });
     try {
       for (let step = 0; step < plan.steps; step += 1) {
-        if (plan.direction === "undo") project.undo.undo();
-        else if (plan.direction === "redo") project.undo.redo();
+        if (plan.direction === 'undo') project.undo.undo();
+        else if (plan.direction === 'redo') project.undo.redo();
       }
       if (project.undo.index !== plan.targetIndex) {
         throw new Error(
-          "Blockbench stopped before reaching the requested restore point."
+          'Blockbench stopped before reaching the requested restore point.',
         );
       }
       this.finishOperation(handle, {
@@ -1020,9 +1143,9 @@ class AuditManager {
 
   private invalidPlan(
     operationId: string,
-    phase: "before" | "after",
+    phase: 'before' | 'after',
     reason: string,
-    point?: AuditUndoPoint
+    point?: AuditUndoPoint,
   ): AuditTravelPlan {
     return {
       operationId,
@@ -1033,7 +1156,7 @@ class AuditManager {
       projectName: point?.projectName ?? null,
       currentIndex: 0,
       targetIndex: point?.index ?? 0,
-      direction: "none",
+      direction: 'none',
       steps: 0,
       unsafeCount: 0,
       unsafeActions: [],
