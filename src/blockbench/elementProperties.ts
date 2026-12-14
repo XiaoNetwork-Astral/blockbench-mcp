@@ -1,6 +1,15 @@
 import {z} from 'zod';
 import {findElementOrThrow} from '@/lib/util';
 
+export function getElementType(
+  element: unknown,
+): 'cube' | 'mesh' | 'group' | null {
+  if (element instanceof Cube) return 'cube';
+  if (element instanceof Mesh) return 'mesh';
+  if (element instanceof Group) return 'group';
+  return null;
+}
+
 const scalar = z.union([
   z.string().max(16_384),
   z.number().finite(),

@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import type {Triangle3} from '@/lib/measurements';
 import type {Vector3Tuple} from '@/lib/spatialRelations';
 import type {OrientedBox} from '@/lib/contactAnalysis';

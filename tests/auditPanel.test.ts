@@ -1,6 +1,10 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import {readFileSync} from 'node:fs';
+import {translations} from '@/ui/i18n';
+import {createHostMocks} from './helpers/host';
 import {
+  auditPanelSetup,
+  auditPanelTeardown,
   buildAuditTimelineStates,
   buildAuditRawData,
   hasRecoverableAuditPanelSlack,
@@ -12,28 +16,16 @@ import type {
   AuditUndoPoint,
 } from '@/lib/audit';
 
-const originalGlobals = new Map<string, unknown>();
+const {setGlobal, restore} = createHostMocks();
 
-function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name))
-    originalGlobals.set(name, (globalThis as any)[name]);
-  (globalThis as any)[name] = value;
-}
-
-afterEach(() => {
-  for (const [name, value] of originalGlobals) {
-    if (value === undefined) delete (globalThis as any)[name];
-    else (globalThis as any)[name] = value;
-  }
-  originalGlobals.clear();
-});
+afterEach(restore);
 
 describe('operations panel project guard', () => {
   test('asks the user to open a project before showing project history', () => {
     const messages: Array<Record<string, unknown>> = [];
-    replaceGlobal('Project', null);
-    replaceGlobal('tl', (key: string) => key);
-    replaceGlobal('Blockbench', {
+    setGlobal('Project', null);
+    setGlobal('tl', (key: string) => key);
+    setGlobal('Blockbench', {
       showMessageBox(options: Record<string, unknown>) {
         messages.push(options);
       },
@@ -55,14 +47,6 @@ describe('operations panel presentation', () => {
     );
     const styles = readFileSync(
       new URL('../ui/auditPanel.css', import.meta.url),
-      'utf8',
-    );
-    const translations = readFileSync(
-      new URL('../ui/i18n.ts', import.meta.url),
-      'utf8',
-    );
-    const source = readFileSync(
-      new URL('../ui/auditPanel.ts', import.meta.url),
       'utf8',
     );
     const uiSetup = readFileSync(
@@ -107,22 +91,18 @@ describe('operations panel presentation', () => {
     expect(styles).toContain('display: flex !important');
     expect(styles).toContain('flex: 1 1 0 !important');
     expect(styles).toContain('opacity: 1 !important');
-    expect(source).toContain('growable: true');
-    expect(source).toContain('resizable: true');
-    expect(source).toContain('panel.on("moved_to", handleAuditPanelMoved)');
-    expect(source).toContain('new ResizeObserver(scheduleAuditPanelLayout)');
-    expect(source).toContain('new MutationObserver');
-    expect(source).toContain('fixed_height: false');
-    expect(source).not.toContain('storagePersistent');
-    expect(translations).not.toContain('No live native Undo state');
-    expect(translations).not.toContain('Sanitized result');
-    expect(translations).not.toContain('Codex');
-    expect(translations).toContain(
-      '"mcp.audit.panel_name": "MCP Operation History"',
+    expect(template).not.toContain('storagePersistent');
+    const labels = Object.values(translations)
+      .flatMap(strings => Object.values(strings))
+      .join('\n');
+    expect(labels).not.toContain('No live native Undo state');
+    expect(labels).not.toContain('Sanitized result');
+    expect(labels).not.toContain('Codex');
+    expect(translations.en['mcp.audit.current_model_named']).toBe(
+      '%0 (Current model)',
     );
-    expect(translations).toContain(
-      '"mcp.audit.current_model_named": "%0 (Current model)"',
-    );
+    expect(translations.en['mcp.audit.restore_before']).toBe('Undo to here');
+    expect(translations.en['mcp.audit.restore_after']).toBe('Redo to here');
     expect(
       template.match(
         /<span>\{\{tl\('mcp\.audit\.restore_(before|after)'\)\}\}<\/span>/g,
@@ -132,10 +112,6 @@ describe('operations panel presentation', () => {
       '-webkit-text-fill-color: var(--color-text) !important',
     );
     expect(styles).toContain('button:not(:disabled):focus');
-    expect(translations).toContain(
-      '"mcp.audit.restore_before": "Undo to here"',
-    );
-    expect(translations).toContain('"mcp.audit.restore_after": "Redo to here"');
     expect(template).toContain("'timeline-' + timelineState(item)");
     expect(styles).toContain(
       '.blockbench-audit-entry.timeline-undone .blockbench-audit-status-dot',
@@ -150,6 +126,79 @@ describe('operations panel presentation', () => {
     expect(styles).toContain('@media (prefers-reduced-motion: reduce)');
     expect(uiSetup).not.toContain('mcp_panel');
     expect(uiSetup).not.toContain('new Panel');
+  });
+
+  test('mounts a resizable history panel and detaches its observers on teardown', async () => {
+    let options: Record<string, unknown> = {};
+    let moved!: () => void;
+    let listenerRemoved = false;
+    let observers = 0;
+    const position: {fixed_height?: boolean} = {};
+    class Observer {
+      observe() {
+        observers++;
+      }
+      disconnect() {
+        observers--;
+      }
+    }
+    class TestPanel {
+      container = {parentElement: {children: [], clientHeight: 500}};
+      fixed_height = true;
+      constructor(_id: string, config: Record<string, unknown>) {
+        options = config;
+      }
+      isInSidebar() {
+        return true;
+      }
+      on(event: string, callback: () => void) {
+        expect(event).toBe('moved_to');
+        moved = callback;
+        return {
+          delete() {
+            listenerRemoved = true;
+          },
+        };
+      }
+      customizePosition(value: object) {
+        Object.assign(position, value);
+      }
+      update() {}
+      delete() {}
+    }
+    setGlobal('Blockbench', {
+      addCSS() {
+        return {delete() {}};
+      },
+    });
+    setGlobal('tl', (key: string) => translations.en[key]);
+    setGlobal('Panel', TestPanel);
+    setGlobal('MenuBar', {menus: {tools: {addAction() {}}}});
+    setGlobal(
+      'Action',
+      class {
+        delete() {}
+      },
+    );
+    setGlobal('ResizeObserver', Observer);
+    setGlobal('MutationObserver', Observer);
+    try {
+      auditPanelSetup({});
+      expect(options).toMatchObject({
+        name: 'MCP Operation History',
+        growable: true,
+        resizable: true,
+      });
+      expect(observers).toBe(2);
+      moved();
+      expect(observers).toBe(2);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(position.fixed_height).toBe(false);
+    } finally {
+      auditPanelTeardown();
+    }
+    expect(listenerRemoved).toBe(true);
+    expect(observers).toBe(0);
   });
 
   test('releases a constrained docked height only when sidebar space is unused', () => {

@@ -1,6 +1,6 @@
 {
   "name": "blockbench-mcp",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Local Blockbench MCP server with direct visible-tab modeling, audit history, and YSM/Hytale support",
   "keywords": [
     "Blockbench",
@@ -19,13 +19,14 @@
   "main": "dist/blockbench_mcp.js",
   "scripts": {
     "test": "bun test tests",
-    "test:blockbench": "bun test tests",
+    "format": "prettier --write \"*.ts\" \"{build,lib,macros,server,src,tests,ui}/**/*.ts\"",
+    "format:check": "prettier --check \"*.ts\" \"{build,lib,macros,server,src,tests,ui}/**/*.ts\"",
+    "lint": "oxlint index.ts types.d.ts build lib macros server src tests ui",
     "typecheck": "tsc --noEmit",
-    "check": "bun run typecheck && bun test tests",
-    "prompts:build": "bun run ./build/generate-manifest.ts",
-    "dev": "bun run prompts:build && bun run ./build --clean --sourcemap",
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun test tests",
+    "dev": "bun run ./build --clean --sourcemap",
     "dev:watch": "bun run dev --watch",
-    "build": "bun run prompts:build && bun run ./build --clean --minify",
+    "build": "bun run ./build --clean --minify",
     "inspect": "bunx @modelcontextprotocol/inspector"
   },
   "dependencies": {
@@ -37,6 +38,8 @@
     "@modelcontextprotocol/client": "^2.0.0",
     "@types/bun": "^1.3.8",
     "blockbench-types": "^5.1.0",
+    "oxlint": "1.98.0",
+    "prettier": "3.10.3",
     "typescript": "^5.9.3"
   }
 }

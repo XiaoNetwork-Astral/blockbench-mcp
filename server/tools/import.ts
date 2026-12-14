@@ -1,9 +1,10 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
-import {captureScreenshot} from '@/lib/util';
+import {captureScreenshot} from '@/src/blockbench/render';
+import {auditManager} from '@/lib/audit';
 import {STATUS_STABLE} from '@/lib/constants';
+import {getVisibleProject} from '@/src/blockbench/projects';
+import {assertProjectMayBeMutated} from '@/lib/projectAccess';
 import {
   assertGeometryJsonSize,
   classifyGeometryJsonSource,
@@ -29,7 +30,7 @@ export const importTools: ToolDefinition[] = [
     },
     parameters: fromGeoJsonParameters,
     status: STATUS_STABLE,
-    async execute({geojson}) {
+    async execute({geojson}, context) {
       const source = classifyGeometryJsonSource(geojson);
       const jsonText =
         source.kind === 'inline'
@@ -48,27 +49,36 @@ export const importTools: ToolDefinition[] = [
           'Bedrock geometry JSON must contain an object or array document.',
         );
       }
+      if (source.kind !== 'inline') {
+        if (getVisibleProject() !== context.project) {
+          throw new Error(
+            'The visible Blockbench tab changed while importing Bedrock geometry. ' +
+              'No changes were made; call the tool again for the tab that is visible now.',
+          );
+        }
+        if (context.project) {
+          assertProjectMayBeMutated(context.project, 'import_bedrock_geometry');
+        }
+      }
       const path = source.kind === 'local_file' ? source.path : '';
-      const load = () => {
-        const destination = loadBedrockGeometryDocument(
-          Codecs.bedrock,
-          document,
-          path,
-          Project,
-        );
-        const importedProject =
-          Project && typeof Project === 'object' ? Project : null;
-        return {destination, importedProject};
-      };
-      const {destination, importedProject} = load();
+      const destination = auditManager.recordEdits(context.audit, () =>
+        loadBedrockGeometryDocument(Codecs.bedrock, document, path, Project),
+      );
+      const importedProject =
+        Project && typeof Project === 'object' ? Project : null;
       if (!importedProject) {
         throw new Error(
           'Blockbench did not create or select an imported project.',
         );
       }
-      const screenshot = await captureScreenshot({
-        workingProject: importedProject,
-      });
+      // The codec has already run. A failed preview must not invite a second import.
+      let screenshot;
+      let previewWarning: string | undefined;
+      try {
+        screenshot = await captureScreenshot({workingProject: importedProject});
+      } catch (error) {
+        previewWarning = error instanceof Error ? error.message : String(error);
+      }
       return {
         content: [
           {
@@ -83,12 +93,13 @@ export const importTools: ToolDefinition[] = [
                 },
                 source: source.kind,
                 path: path || null,
+                preview_warning: previewWarning,
               },
               null,
               2,
             ),
           },
-          ...screenshot.content,
+          ...(screenshot?.content ?? []),
         ],
       };
     },
@@ -123,6 +134,9 @@ export function loadBedrockGeometryDocument(
       'The Bedrock geometry codec is unavailable in the current Blockbench session.',
     );
   }
+  // Matching identifiers and empty export paths otherwise make Blockbench
+  // close the destination and switch to another open tab.
+  const options = {switch_to_existing_tab: false};
   const hasActiveProject =
     activeProject !== null && typeof activeProject === 'object';
   if (!hasActiveProject) {
@@ -131,10 +145,10 @@ export function loadBedrockGeometryDocument(
         'The Bedrock geometry codec cannot create a project in this Blockbench session.',
       );
     }
-    codec.load(document, {path, no_file: path.length === 0}, {});
+    codec.load(document, {path, no_file: path.length === 0}, options);
     return 'created_project';
   }
-  codec.parse(document, path, {});
+  codec.parse(document, path, options);
   return 'current_project';
 }
 

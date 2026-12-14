@@ -1,33 +1,60 @@
-interface UndoSafetyTarget {
-  current_save?: unknown;
-  cancelEdit(revertChanges?: boolean): void;
+type HostUndo = UndoSystem & {current_selection_save?: UndoSelectionSave};
+
+export function requireIdleUndo(): HostUndo {
+  const undo = Undo as HostUndo;
+  if (undo.current_save || undo.current_selection_save) {
+    throw new Error(
+      'Cannot start an edit while another Undo edit or selection edit is active.',
+    );
+  }
+  return undo;
 }
 
-function currentUndoSystem(): UndoSafetyTarget | undefined {
-  return (globalThis as typeof globalThis & {Undo?: UndoSafetyTarget}).Undo;
-}
-
-export function captureUndoEditToken(): unknown {
-  return currentUndoSystem()?.current_save;
+/** Keep selection changes synchronous and respect the user's history setting. */
+export function editSelection(label: string, edit: () => void): void {
+  const undo = requireIdleUndo();
+  undo.initSelection();
+  const token = undo.current_selection_save;
+  try {
+    edit();
+    if (token && undo.current_selection_save === token) {
+      undo.finishSelection(label);
+    }
+  } catch (error) {
+    if (token && undo.current_selection_save === token) {
+      undo.cancelSelection(true);
+    }
+    throw error;
+  }
 }
 
 /**
- * Cancel only an Undo edit opened during the current MCP invocation. An edit
- * that was already open when the tool began belongs to Blockbench or the user
- * and must never be canceled by this wrapper.
+ * Only an edit opened before the tool first yields is attributable to it.
+ * While a file loads the user can start another edit, even in the same tab.
+ * Tools that begin edits after awaiting must own their rollback locally.
  */
-export function rollbackUndoEditStartedAfter(startToken: unknown): boolean {
-  const undo = currentUndoSystem();
-  if (!undo?.current_save || undo.current_save === startToken) return false;
+export async function withUndoRollback<T>(run: () => Promise<T>): Promise<T> {
+  const undo = typeof Undo === 'undefined' ? undefined : Undo;
+  if (!undo) return run();
+
+  const previous = undo.current_save;
+  const pending = run();
+  const opened = undo.current_save;
+  if (!opened || opened === previous) return pending;
 
   try {
-    undo.cancelEdit(true);
-  } catch {
-    try {
-      undo.cancelEdit(false);
-    } catch {
-      // Do not replace the original tool failure with cleanup noise.
+    return await pending;
+  } catch (error) {
+    // If restoring fails, try to close the same edit without replacing the tool error.
+    for (const revert of [true, false]) {
+      if (Undo !== undo || undo.current_save !== opened) break;
+      try {
+        undo.cancelEdit(revert);
+        break;
+      } catch {
+        continue;
+      }
     }
+    throw error;
   }
-  return true;
 }

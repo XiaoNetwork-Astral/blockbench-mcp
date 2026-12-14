@@ -1,5 +1,3 @@
-/// <reference types="blockbench-types" />
-
 const STORAGE_KEY = 'blockbench_mcp.read_only_projects';
 const RETIRED_ROLE_STORAGE_KEYS = [
   'blockbench_mcp.project_roles',

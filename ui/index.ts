@@ -1,8 +1,12 @@
-import type {IMCPTool} from '@/types';
+import type {ToolDefinition} from '@/lib/factories';
 import {statusBarSetup, statusBarTeardown} from '@/ui/statusBar';
 import {auditPanelSetup, auditPanelTeardown} from '@/ui/auditPanel';
 
-export function uiSetup({tools}: {tools: Record<string, IMCPTool>}): void {
+export function uiSetup({
+  tools,
+}: {
+  tools: Readonly<Record<string, Pick<ToolDefinition, 'name' | 'description'>>>;
+}): void {
   statusBarSetup();
   auditPanelSetup(tools);
 }

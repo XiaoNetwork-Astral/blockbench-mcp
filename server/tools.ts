@@ -1,6 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
-
 import {createTool, tools} from '@/lib/factories';
 import {isHytalePluginInstalled} from '@/lib/hytale';
 import {
@@ -9,7 +6,6 @@ import {
   HYTALE_TOOL_SPECS,
 } from '@/src/runtime/toolCatalog';
 import {registerHytaleResources} from './resources/hytale';
-import {registerHytalePrompts} from './prompts/hytale';
 import {registerValidatorResources} from './resources/validator';
 
 // Runtime registration and documentation consume the same typed catalog.
@@ -18,12 +14,13 @@ for (const definition of [...CORE_TOOL_SPECS, ...YSM_TOOL_SPECS]) {
   createTool(definition);
 }
 
-if (isHytalePluginInstalled()) {
+export const hytaleEnabled = isHytalePluginInstalled();
+
+if (hytaleEnabled) {
   for (const definition of HYTALE_TOOL_SPECS) createTool(definition);
 }
 
 registerValidatorResources();
-registerHytaleResources();
-registerHytalePrompts();
+if (hytaleEnabled) registerHytaleResources();
 
 export {tools};

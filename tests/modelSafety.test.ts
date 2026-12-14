@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import {resolveUniqueReference, vectorsNearlyEqual} from '@/lib/modelSafety';
-import {rollbackUndoEditStartedAfter} from '@/lib/undoSafety';
+import {withUndoRollback} from '@/lib/undoSafety';
 import {analyzeBoundsPair} from '@/lib/spatialRelations';
 import {expandOutlinerGeometryWorldBounds} from '@/lib/sceneBounds';
 import * as THREE from 'three';
@@ -27,6 +27,9 @@ import {
   setProjectTextureResolutionParameters,
 } from '@/server/tools/project';
 import {hytaleCreateQuadParametersSchema} from '@/server/tools/hytale';
+import {createHostMocks} from './helpers/host';
+
+const {setGlobal, restore} = createHostMocks();
 
 describe('deterministic model references', () => {
   const candidates = [
@@ -59,28 +62,48 @@ describe('deterministic model references', () => {
 });
 
 describe('bounded Undo failure cleanup', () => {
-  const originalUndo = (globalThis as any).Undo;
-
   afterEach(() => {
-    if (originalUndo === undefined) delete (globalThis as any).Undo;
-    else (globalThis as any).Undo = originalUndo;
+    restore();
   });
 
-  test('cancels only an edit opened after the tool started', () => {
+  test('keeps the tool error if both native rollback attempts fail', async () => {
+    const attempts: boolean[] = [];
+    const undo = {
+      current_save: undefined as object | undefined,
+      cancelEdit(revert: boolean) {
+        attempts.push(revert);
+        throw new Error('host cleanup failed');
+      },
+    };
+    setGlobal('Undo', undo);
+    await expect(
+      withUndoRollback(async () => {
+        undo.current_save = {};
+        throw new Error('tool failed');
+      }),
+    ).rejects.toThrow('tool failed');
+    expect(attempts).toEqual([true, false]);
+  });
+
+  test('does not roll back an edit opened by the user during an asynchronous read', async () => {
     const calls: unknown[] = [];
     const current = {id: 'tool-edit'};
-    (globalThis as any).Undo = {
-      current_save: current,
+    const undo = {
+      current_save: undefined as object | undefined,
       cancelEdit(revert: boolean) {
         calls.push(revert);
       },
     };
-    expect(rollbackUndoEditStartedAfter(undefined)).toBe(true);
-    expect(calls).toEqual([true]);
-
-    calls.length = 0;
-    expect(rollbackUndoEditStartedAfter(current)).toBe(false);
+    setGlobal('Undo', undo);
+    await expect(
+      withUndoRollback(async () => {
+        await Promise.resolve();
+        undo.current_save = current;
+        throw new Error('read failed');
+      }),
+    ).rejects.toThrow('read failed');
     expect(calls).toEqual([]);
+    expect(undo.current_save).toBe(current);
   });
 });
 

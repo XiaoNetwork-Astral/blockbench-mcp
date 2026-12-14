@@ -7,15 +7,10 @@ import {
   settingsSetup,
   settingsTeardown,
 } from '@/ui/settings';
+import {createHostMocks} from './helpers/host';
 
 const CATEGORY_ID = SETTINGS_CATEGORY_ID;
-const originalGlobals = new Map<string, unknown>();
-
-function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name))
-    originalGlobals.set(name, (globalThis as any)[name]);
-  (globalThis as any)[name] = value;
-}
+const {setGlobal, restore} = createHostMocks();
 
 function installBlockbenchSettingsMock(
   options: {
@@ -34,7 +29,7 @@ function installBlockbenchSettingsMock(
   let addedAction: FakeAction | undefined;
   let saveLocalStoragesCalls = 0;
   const messageBoxes: Record<string, unknown>[] = [];
-  const persistedSettings = {...(options.persistedSettings ?? {})};
+  const persistedSettings = {...options.persistedSettings};
 
   let openCategory = 'general';
   const contentVue = {
@@ -74,10 +69,14 @@ function installBlockbenchSettingsMock(
   };
 
   const settingsApi = {
-    stored: {...(options.storedSettings ?? {})} as Record<string, unknown>,
+    stored: {...options.storedSettings} as Record<string, unknown>,
     structure: {} as Record<
       string,
-      {name: string; open: boolean; items: Record<string, FakeSetting>}
+      {
+        name: string;
+        open: boolean;
+        items: Record<string, Partial<FakeSetting>>;
+      }
     >,
     dialog: dialogReady ? dialog : (null as typeof dialog | null),
     addCategory(id: string, data: {name: string; open: boolean}) {
@@ -106,6 +105,7 @@ function installBlockbenchSettingsMock(
     value: unknown;
     master_value: unknown;
     type: string;
+    plugin?: unknown;
     onChange?: (value: unknown) => void;
     private category: string;
 
@@ -159,9 +159,9 @@ function installBlockbenchSettingsMock(
     }
   }
 
-  replaceGlobal('Settings', settingsApi);
-  replaceGlobal('PathModule', path.win32);
-  replaceGlobal('localStorage', {
+  setGlobal('Settings', settingsApi);
+  setGlobal('PathModule', path.win32);
+  setGlobal('localStorage', {
     getItem(key: string) {
       return key === 'settings' ? JSON.stringify(persistedSettings) : null;
     },
@@ -175,7 +175,7 @@ function installBlockbenchSettingsMock(
     },
     removeItem() {},
   });
-  replaceGlobal('Vue', {
+  setGlobal('Vue', {
     set(target: Record<string, unknown>, key: string, value: unknown) {
       reactiveSets += 1;
       target[key] = value;
@@ -189,9 +189,9 @@ function installBlockbenchSettingsMock(
       return Promise.resolve();
     },
   });
-  replaceGlobal('Setting', FakeSetting);
-  replaceGlobal('Action', FakeAction);
-  replaceGlobal('MenuBar', {
+  setGlobal('Setting', FakeSetting);
+  setGlobal('Action', FakeAction);
+  setGlobal('MenuBar', {
     menus: {
       tools: {
         addAction(action: FakeAction) {
@@ -200,13 +200,13 @@ function installBlockbenchSettingsMock(
       },
     },
   });
-  replaceGlobal('Blockbench', {
+  setGlobal('Blockbench', {
     showMessageBox(options: Record<string, unknown>) {
       messageBoxes.push(options);
     },
     showQuickMessage() {},
   });
-  replaceGlobal('tl', (key: string, values?: unknown[]) =>
+  setGlobal('tl', (key: string, values?: unknown[]) =>
     values?.length ? `${key}:${values.join(',')}` : key,
   );
 
@@ -235,11 +235,7 @@ afterEach(() => {
   } catch {
     // A failed setup may not have installed enough of the mock for teardown.
   }
-  for (const [name, value] of originalGlobals) {
-    if (value === undefined) delete (globalThis as any)[name];
-    else (globalThis as any)[name] = value;
-  }
-  originalGlobals.clear();
+  restore();
 });
 
 describe('Blockbench settings integration', () => {
@@ -343,12 +339,8 @@ describe('Blockbench settings integration', () => {
       }
 
       closest(selector: string): FakeElement | null {
-        let current: FakeElement | undefined = this;
-        while (current) {
-          if (selector === 'li' && current.tagName === 'li') return current;
-          current = current.parent;
-        }
-        return null;
+        if (selector === 'li' && this.tagName === 'li') return this;
+        return this.parent?.closest(selector) ?? null;
       }
 
       setAttribute(name: string, value: string): void {
@@ -434,7 +426,7 @@ describe('Blockbench settings integration', () => {
       ['blockbench_mcp_auth_enabled', auth.label],
       ['blockbench_mcp_auth_token', token.label],
     ]);
-    replaceGlobal('document', {
+    setGlobal('document', {
       body: new FakeElement('body'),
       createElement: (tagName: string) => new FakeElement(tagName),
       querySelector(selector: string) {
@@ -443,7 +435,7 @@ describe('Blockbench settings integration', () => {
       },
       querySelectorAll: () => [],
     });
-    replaceGlobal(
+    setGlobal(
       'MutationObserver',
       class FakeMutationObserver {
         constructor(callback: MutationCallback) {
@@ -537,9 +529,7 @@ describe('Blockbench settings integration', () => {
     expect(category.items.blockbench_mcp_instructions).toBeUndefined();
     expect(category.items.blockbench_mcp_copy_connection).toBeUndefined();
     expect(category.items.blockbench_mcp_regenerate_auth_token).toBeUndefined();
-    expect(
-      (category.items.blockbench_mcp_auth_token as any).plugin,
-    ).toBeUndefined();
+    expect(category.items.blockbench_mcp_auth_token.plugin).toBeUndefined();
     expect(mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID]).toBe(
       'mcp.settings.category_name',
     );
@@ -566,7 +556,7 @@ describe('Blockbench settings integration', () => {
       name: 'Old name',
       open: false,
       items: {
-        blockbench_mcp_instructions: {id: 'blockbench_mcp_instructions'} as any,
+        blockbench_mcp_instructions: {id: 'blockbench_mcp_instructions'},
       },
     };
     mock.settingsApi.dialog!.sidebar.pages[CATEGORY_ID] = 'Old name';
@@ -636,7 +626,7 @@ describe('Blockbench settings integration', () => {
     expect(category.items.blockbench_mcp_auth_enabled.value).toBe(false);
     expect(category.items.blockbench_mcp_auth_token.value).toBe(token);
 
-    category.items.blockbench_mcp_port.set(4789);
+    category.items.blockbench_mcp_port.set!(4789);
     settingsTeardown();
 
     expect(mock.getSaveLocalStoragesCalls()).toBeGreaterThan(0);

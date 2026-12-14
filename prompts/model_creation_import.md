@@ -1,6 +1,7 @@
-# Import an explicitly requested geometry asset
+# Optional model import reference
 
-- Use an import workflow only when the user supplied an asset or explicitly asked for one to be generated outside Blockbench.
-- Validate the target format, scale, axes, texture resolution, bone hierarchy, and current unsaved state before importing.
-- Treat import as one reversible stage. Inspect the resulting Outliner, object counts, UUIDs, parents, UVs, and several camera views before making further edits.
-- Do not use an external `.geo.json` or `.bbmodel` builder merely to bypass the visible-project, Undo, or user-review boundaries.
+`inspect_import_formats` lists the model codecs available in this Blockbench installation. `open_bbmodel` opens a native project, while `import_model` accepts supported text or JSON model formats.
+
+`import_bedrock_geometry` imports into the visible project or creates one from the start screen. Switching tabs during a local file read cancels that import. Scale, axes, texture resolution and hierarchy can differ between formats.
+
+Preserve unsaved work. Replacing files or discarding changes requires the user's authorization.

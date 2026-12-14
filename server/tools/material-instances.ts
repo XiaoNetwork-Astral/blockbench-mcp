@@ -1,19 +1,11 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {findElementOrThrow} from '@/lib/util';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
 import {faceEnum, cubeIdOptionalSchema, cubeIdSchema} from '@/lib/zodObjects';
 
-// ============================================================================
-// Material Instance Parameter Schemas
-// ============================================================================
-
-/** Empty parameters schema */
 export const emptyParametersSchema = z.object({});
 
-/** Faces array optional */
 export const facesArrayOptionalSchema = z
   .array(faceEnum)
   .optional()
@@ -21,7 +13,6 @@ export const facesArrayOptionalSchema = z
     'Specific faces to get/clear material instances for. If not provided, returns/clears all faces.',
   );
 
-/** Parameters for getting face material instances */
 export const getFaceMaterialInstancesParametersSchema = z.object({
   cube_id: cubeIdOptionalSchema.describe(
     'ID or name of the cube. If not provided, uses the first selected cube.',
@@ -29,14 +20,12 @@ export const getFaceMaterialInstancesParametersSchema = z.object({
   faces: facesArrayOptionalSchema,
 });
 
-/** Single material instance assignment */
 export const materialInstanceAssignmentSchema = z.object({
   cube_id: cubeIdSchema,
   faces: z.array(faceEnum).describe('Faces to set the material instance on.'),
   material_name: z.string().describe('Material instance name to assign.'),
 });
 
-/** Parameters for bulk setting material instances */
 export const bulkSetMaterialInstancesParametersSchema = z.object({
   assignments: z
     .array(materialInstanceAssignmentSchema)
@@ -44,7 +33,6 @@ export const bulkSetMaterialInstancesParametersSchema = z.object({
     .describe('Array of material instance assignments.'),
 });
 
-/** Parameters for clearing material instances */
 export const clearMaterialInstancesParametersSchema = z.object({
   cube_id: cubeIdOptionalSchema.describe(
     'ID or name of the cube. If not provided, clears from all selected cubes.',
@@ -61,9 +49,6 @@ export const clearMaterialInstancesParametersSchema = z.object({
     ),
 });
 
-/**
- * Helper to find a cube by ID or name
- */
 function findCubeOrThrow(id: string): Cube {
   const element = findElementOrThrow(id);
   if (!(element instanceof Cube)) {
@@ -74,13 +59,6 @@ function findCubeOrThrow(id: string): Cube {
   return element;
 }
 
-// ============================================================================
-// Material Instance Tool Docs
-// ============================================================================
-
-// ============================================================================
-// Material Instance Tool Docs
-// ============================================================================
 export const materialInstanceTools: ToolDefinition[] = [
   defineTool({
     name: 'get_face_material_instances',

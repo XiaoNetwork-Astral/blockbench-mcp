@@ -1,5 +1,3 @@
-/// <reference types="blockbench-types" />
-
 type BlockbenchProjectGlobals = typeof globalThis & {
   ModelProject?: {all?: ModelProject[]};
   Blockbench?: {Project?: ModelProject | 0 | null};

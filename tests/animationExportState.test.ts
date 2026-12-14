@@ -1,21 +1,10 @@
-import {afterEach, beforeEach, expect, test} from 'bun:test';
+import {afterEach, expect, test} from 'bun:test';
 import * as THREE from 'three';
 import {compileAnimationSelection} from '@/src/blockbench/animationExport';
+import {createHostMocks} from './helpers/host';
 
-const runtime = globalThis as unknown as Record<string, any>;
-const previous: Record<string, unknown> = {};
-
-beforeEach(() => {
-  for (const key of ['Animation', 'Animator', 'Timeline', 'Outliner', 'Modes'])
-    previous[key] = runtime[key];
-});
-
-afterEach(() => {
-  for (const [key, value] of Object.entries(previous)) {
-    if (value === undefined) delete runtime[key];
-    else runtime[key] = value;
-  }
-});
+const {setGlobal, restore} = createHostMocks();
+afterEach(restore);
 
 function fixture(playing: boolean) {
   const root = new THREE.Group();
@@ -42,16 +31,22 @@ function fixture(playing: boolean) {
     playing: true,
   };
   const selectedNode = {selected: true};
-  runtime.Animation = {selected: animation};
-  runtime.Animator = {_last_values: {rotation: [4, 5, 6]}};
-  const editMode = {
-    select() {
-      runtime.Modes.selected = this;
-    },
+  const animationHost: {selected: typeof animation | null} = {
+    selected: animation,
   };
-  runtime.Modes = {selected: editMode};
-  runtime.Outliner = {selected: [selectedNode]};
-  runtime.Timeline = {
+  const animatorHost = {_last_values: {rotation: [4, 5, 6]}};
+  const modes: {selected: unknown} = {selected: undefined};
+  const outliner = {selected: [selectedNode]};
+  const timeline: {
+    time: number;
+    playing: boolean;
+    selected: (typeof key)[];
+    animators: (typeof track)[];
+    selected_animator: typeof track | null;
+    setTime(time: number): void;
+    pause(): void;
+    start(): void;
+  } = {
     time: 0.37,
     playing,
     selected: [key],
@@ -69,6 +64,17 @@ function fixture(playing: boolean) {
       this.time = 0;
     },
   };
+  const editMode = {
+    select() {
+      modes.selected = this;
+    },
+  };
+  modes.selected = editMode;
+  setGlobal('Animation', animationHost);
+  setGlobal('Animator', animatorHost);
+  setGlobal('Timeline', timeline);
+  setGlobal('Outliner', outliner);
+  setGlobal('Modes', modes);
   const project = {
     model_3d: root,
     animations: [animation],
@@ -82,14 +88,14 @@ function fixture(playing: boolean) {
     animation.selected = false;
     animation.playing = false;
     (animation.animators as Record<string, unknown>).temporary = {};
-    runtime.Animation.selected = null;
-    runtime.Timeline.time = 1;
-    runtime.Timeline.selected = [];
-    runtime.Timeline.animators = [];
-    runtime.Timeline.selected_animator = null;
-    runtime.Outliner.selected = [];
-    runtime.Modes.selected = {};
-    runtime.Animator._last_values.rotation = [0, 0, 0];
+    animationHost.selected = null;
+    timeline.time = 1;
+    timeline.selected = [];
+    timeline.animators = [];
+    timeline.selected_animator = null;
+    outliner.selected = [];
+    modes.selected = {};
+    animatorHost._last_values.rotation = [0, 0, 0];
   }
   function expectRestored() {
     expect(node.position.toArray()).toEqual([1, 2, 3]);
@@ -97,23 +103,24 @@ function fixture(playing: boolean) {
     expect(node.rotation.order).toBe('ZYX');
     expect(node.scale.toArray()).toEqual([2, 3, 4]);
     expect(node.visible).toBe(true);
-    expect(runtime.Animation.selected).toBe(animation);
+    expect(animationHost.selected).toBe(animation);
     expect([animation.selected, animation.playing]).toEqual([true, true]);
     expect(Object.keys(animation.animators)).toEqual(['bone']);
-    expect(runtime.Timeline.time).toBe(0.37);
-    expect(runtime.Timeline.playing).toBe(playing);
-    expect(runtime.Timeline.selected).toEqual([key]);
-    expect(runtime.Timeline.animators).toEqual([track]);
-    expect(runtime.Timeline.selected_animator).toBe(track);
-    expect(runtime.Outliner.selected).toEqual([selectedNode]);
-    expect(runtime.Modes.selected).toBe(editMode);
-    expect(runtime.Animator._last_values).toEqual({rotation: [4, 5, 6]});
+    expect(timeline.time).toBe(0.37);
+    expect(timeline.playing).toBe(playing);
+    expect(timeline.selected).toEqual([key]);
+    expect(timeline.animators).toEqual([track]);
+    expect(timeline.selected_animator).toBe(track);
+    expect(outliner.selected).toEqual([selectedNode]);
+    expect(modes.selected).toBe(editMode);
+    expect(animatorHost._last_values).toEqual({rotation: [4, 5, 6]});
     expect(key.getTimecodeString).toBe(originalTimecode);
   }
   return {
     project,
     animation: animation as unknown as _Animation,
     key,
+    timeline,
     mutatePreview,
     expectRestored,
   };
@@ -127,7 +134,7 @@ for (const playing of [false, true]) {
         id: 'test',
         async compileFile() {
           expect(f.key.getTimecodeString()).toBe('0.05');
-          expect(runtime.Timeline.playing).toBe(false);
+          expect(f.timeline.playing).toBe(false);
           await Promise.resolve();
           f.mutatePreview();
           if (failure) throw new Error('codec failed after sampling');

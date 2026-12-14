@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
@@ -59,9 +57,7 @@ export const exportTools: ToolDefinition[] = [
     parameters: listExportFormatsParameters,
     status: STATUS_STABLE,
     async execute({only_current_format}) {
-      // @ts-ignore - Codecs is a Blockbench global
       const registry = Codecs as Record<string, unknown>;
-      // @ts-ignore - Format is a Blockbench global
       const currentFormatCodecId = (
         Format as
           | {
@@ -71,7 +67,7 @@ export const exportTools: ToolDefinition[] = [
             }
           | undefined
       )?.codec?.id;
-      const summaries: ICodecSummary[] = Object.entries(registry).map(
+      const summaries: CodecSummary[] = Object.entries(registry).map(
         ([id, codec]) => {
           const c = codec as {
             id?: string;
@@ -156,7 +152,6 @@ export const exportTools: ToolDefinition[] = [
         if (plan.id === 'project') {
           assertPortableProjectExportMatches(exportResult, targetProject);
         }
-        // @ts-ignore - requireNativeModule is a Blockbench global
         const fs = requireNativeModule('fs', {
           message: `MCP export_model requested write access to save model to ${path}`,
         });
@@ -203,7 +198,7 @@ export const exportTools: ToolDefinition[] = [
   }),
 ];
 
-interface ICodecSummary {
+interface CodecSummary {
   id: string;
   name: string;
   extension: string | null;
@@ -243,9 +238,7 @@ function createExportPlan(
   options: Record<string, unknown> | undefined,
   targetName: string,
 ): ExportPlan {
-  // @ts-ignore - Codecs and Format are Blockbench globals
   const registry = Codecs as Record<string, ProgrammaticCodec>;
-  // @ts-ignore - Format is a Blockbench global
   const id =
     codecId ?? (Format as {codec?: {id?: string}} | undefined)?.codec?.id;
   if (!id) {

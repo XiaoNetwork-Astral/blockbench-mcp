@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import path from 'node:path';
 import {PLUGIN_WORKSPACE_SETTING} from '@/lib/pluginSettings';
+import {createHostMocks} from './helpers/host';
 import {
   choosePluginWorkspace,
   getInitialPluginWorkspaceRoot,
@@ -10,34 +11,24 @@ import {
   teardownPluginWorkspace,
 } from '@/lib/pluginWorkspace';
 
-const originalGlobals = new Map<string, unknown>();
-
-function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name))
-    originalGlobals.set(name, (globalThis as any)[name]);
-  (globalThis as any)[name] = value;
-}
+const {setGlobal, restore} = createHostMocks();
 
 afterEach(() => {
   syncPluginWorkspaceRootFromSetting('');
   teardownPluginWorkspace();
-  for (const [name, value] of originalGlobals) {
-    if (value === undefined) delete (globalThis as any)[name];
-    else (globalThis as any)[name] = value;
-  }
-  originalGlobals.clear();
+  restore();
 });
 
 describe('plugin workspace setting', () => {
   test("reads Blockbench's persisted object shape when restoring the directory", () => {
-    replaceGlobal('PathModule', path.win32);
-    replaceGlobal('Settings', {
+    setGlobal('PathModule', path.win32);
+    setGlobal('Settings', {
       stored: {[PLUGIN_WORKSPACE_SETTING]: {value: 'D:\\persisted-temp'}},
       get() {
         return undefined;
       },
     });
-    replaceGlobal('localStorage', {
+    setGlobal('localStorage', {
       getItem() {
         return null;
       },
@@ -48,14 +39,14 @@ describe('plugin workspace setting', () => {
   });
 
   test('migrates the former YSM directory setting', () => {
-    replaceGlobal('PathModule', path.win32);
-    replaceGlobal('Settings', {
+    setGlobal('PathModule', path.win32);
+    setGlobal('Settings', {
       stored: {codex_mcp_temporary_directory: {value: 'D:\\legacy-setting'}},
       get() {
         return undefined;
       },
     });
-    replaceGlobal('localStorage', {
+    setGlobal('localStorage', {
       getItem() {
         return null;
       },
@@ -68,14 +59,14 @@ describe('plugin workspace setting', () => {
   test('migrates the old localStorage path and keeps MCP changes in the native setting', () => {
     let configured: unknown;
     let legacy = 'D:\\legacy-ysm';
-    replaceGlobal('PathModule', path.win32);
-    replaceGlobal('Settings', {
+    setGlobal('PathModule', path.win32);
+    setGlobal('Settings', {
       stored: {},
       get(id: string) {
         return id === PLUGIN_WORKSPACE_SETTING ? configured : undefined;
       },
     });
-    replaceGlobal('localStorage', {
+    setGlobal('localStorage', {
       getItem() {
         return legacy;
       },
@@ -83,7 +74,7 @@ describe('plugin workspace setting', () => {
         legacy = '';
       },
     });
-    replaceGlobal('settings', {
+    setGlobal('settings', {
       [PLUGIN_WORKSPACE_SETTING]: {
         set(value: unknown) {
           configured = value;
@@ -102,21 +93,21 @@ describe('plugin workspace setting', () => {
   test('updates the visible setting without showing a redundant success message', () => {
     let configured: unknown;
     let quickMessages = 0;
-    replaceGlobal('PathModule', path.win32);
-    replaceGlobal('Settings', {
+    setGlobal('PathModule', path.win32);
+    setGlobal('Settings', {
       stored: {},
       get(id: string) {
         return id === PLUGIN_WORKSPACE_SETTING ? configured : undefined;
       },
     });
-    replaceGlobal('settings', {
+    setGlobal('settings', {
       [PLUGIN_WORKSPACE_SETTING]: {
         set(value: unknown) {
           configured = value;
         },
       },
     });
-    replaceGlobal('Blockbench', {
+    setGlobal('Blockbench', {
       pickDirectory() {
         return 'D:\\selected-temp';
       },
@@ -124,8 +115,8 @@ describe('plugin workspace setting', () => {
         quickMessages += 1;
       },
     });
-    replaceGlobal('requireNativeModule', () => ({}));
-    replaceGlobal('tl', (key: string) => key);
+    setGlobal('requireNativeModule', () => ({}));
+    setGlobal('tl', (key: string) => key);
 
     expect(choosePluginWorkspace()).toBe(true);
     expect(configured).toBe('D:\\selected-temp');

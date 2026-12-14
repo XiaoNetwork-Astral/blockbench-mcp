@@ -2,8 +2,17 @@ export type AuditSource = 'mcp' | 'user' | 'panel' | 'system';
 export type AuditStatus = 'running' | 'success' | 'error';
 
 const REDACTED_KEY =
-  /(?:authorization|cookie|password|passwd|secret|token|api[_-]?key|access[_-]?key)/i;
+  /(?:authorization|cookie|password|passwd|(?:client[_-]?)?secret|(?:(?:access|refresh|id)[_-]?)?token|(?:api|access|private)[_-]?key)/i;
 const BULK_TEXT = /^(?:data:[^,]+,|[A-Za-z0-9+/]{512,}={0,2}$)/;
+const BEARER_VALUE = /(\bBearer\s+)[A-Za-z0-9._~+/-]+=*/gi;
+const URL_SECRET_QUERY = new RegExp(
+  String.raw`([?&]${REDACTED_KEY.source}=)[^&#\s"'<>]*`,
+  'gi',
+);
+const KEY_VALUE_SECRET = new RegExp(
+  String.raw`\b(${REDACTED_KEY.source}\b["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&"']+)`,
+  'gi',
+);
 
 export interface SanitizeOptions {
   maxDepth?: number;
@@ -23,8 +32,12 @@ function clippedText(value: string, maxLength: number): string {
   if (BULK_TEXT.test(value)) {
     return `[omitted binary/base64 payload: ${value.length} characters]`;
   }
-  if (value.length <= maxLength) return value;
-  return `${value.slice(0, maxLength)}… [${value.length - maxLength} characters omitted]`;
+  const redacted = value
+    .replace(BEARER_VALUE, '$1[redacted]')
+    .replace(URL_SECRET_QUERY, '$1[redacted]')
+    .replace(KEY_VALUE_SECRET, '$1[redacted]');
+  if (redacted.length <= maxLength) return redacted;
+  return `${redacted.slice(0, maxLength)}… [${redacted.length - maxLength} characters omitted]`;
 }
 
 /**
@@ -104,7 +117,10 @@ export function stringifyAuditValue(
   } catch (error) {
     text = JSON.stringify({
       error: 'Unable to serialize audit value',
-      message: error instanceof Error ? error.message : String(error),
+      message: clippedText(
+        error instanceof Error ? error.message : String(error),
+        DEFAULT_SANITIZE_OPTIONS.maxStringLength,
+      ),
     });
   }
   if (text.length <= maxLength) return text;

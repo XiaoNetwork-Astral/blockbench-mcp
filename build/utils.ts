@@ -25,31 +25,6 @@ export const log = {
 };
 
 /**
- * Minify CSS by removing comments and unnecessary whitespace
- */
-export function minifyCSS(css: string): string {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s*([{}:;,>~+])\s*/g, '$1')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([()])\s*/g, '$1')
-    .replace(/;}/g, '}')
-    .trim();
-}
-
-/**
- * Minify HTML by removing comments and collapsing whitespace
- */
-export function minifyHTML(html: string): string {
-  return html
-    .replace(/<!--(?!\[)[\s\S]*?-->/g, '')
-    .replace(/>\s+</g, '><')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*=\s*/g, '=')
-    .trim();
-}
-
-/**
  * Minify SVG by removing comments, XML declarations, and unnecessary whitespace
  */
 export function minifySVG(svg: string): string {

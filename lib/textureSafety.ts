@@ -63,28 +63,53 @@ export function prepareTextureForMutation(
   project: ModelProject,
   texture: Texture,
 ): void {
-  const foreignOwners = currentProjects().filter(
-    candidate => candidate !== project && candidate.textures.includes(texture),
-  );
-  if (foreignOwners.length > 0) {
-    throw new Error(
-      `Texture "${texture.name}" (${texture.uuid}) is the same live object in multiple projects: ` +
-        `${[project, ...foreignOwners].map(owner => `"${owner.name}" (${owner.uuid})`).join(', ')}. ` +
-        'Stop editing and reopen an isolated working copy.',
-    );
-  }
+  prepareTexturesForMutation(project, [texture]);
+}
 
-  rememberProjectTextureDependencies(project);
-  const guarded = texture as TextureWithExternalState;
-  const projectSaved = project.saved;
-  const textureSaved = texture.saved;
-  guarded.stopWatcher?.();
-  guarded.sync_to_project = '';
-  if (!texture.internal) {
-    texture.convertToInternal(texture.getDataURL());
+function assertTexturesProjectLocal(
+  project: ModelProject,
+  textures: Texture[],
+): void {
+  const targetTextures = new Set(textures);
+  for (const candidate of currentProjects()) {
+    if (candidate === project) continue;
+    for (const texture of candidate.textures) {
+      if (!targetTextures.has(texture)) continue;
+      throw new Error(
+        `Texture "${texture.name}" (${texture.uuid}) is the same live object in multiple projects: ` +
+          `"${project.name}" (${project.uuid}), "${candidate.name}" (${candidate.uuid}). ` +
+          'Stop editing and reopen an isolated working copy.',
+      );
+    }
   }
-  texture.saved = textureSaved;
-  project.saved = projectSaved;
+}
+
+function prepareTexturesForMutation(
+  project: ModelProject,
+  textures: Texture[],
+): void {
+  assertTexturesProjectLocal(project, textures);
+  rememberProjectTextureDependencies(project);
+  const projectSaved = project.saved;
+  try {
+    for (const texture of textures) detachTexture(texture);
+  } finally {
+    project.saved = projectSaved;
+  }
+}
+
+function detachTexture(texture: Texture): void {
+  const guarded = texture as TextureWithExternalState;
+  const textureSaved = texture.saved;
+  try {
+    guarded.stopWatcher?.();
+    guarded.sync_to_project = '';
+    if (!texture.internal) {
+      texture.convertToInternal(texture.getDataURL());
+    }
+  } finally {
+    texture.saved = textureSaved;
+  }
 }
 
 export const PROJECT_LOCAL_TEXTURE_EDIT_OPTIONS = Object.freeze({
@@ -128,9 +153,7 @@ export function editTextureWithUndo(
 
 /** Detach every texture in a project while preserving its saved indicator. */
 export function isolateProjectTextures(project: ModelProject): void {
-  for (const texture of [...project.textures]) {
-    prepareTextureForMutation(project, texture);
-  }
+  prepareTexturesForMutation(project, [...project.textures]);
 }
 
 function currentProjects(): ModelProject[] {

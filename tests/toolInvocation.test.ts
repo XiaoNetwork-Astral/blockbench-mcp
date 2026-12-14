@@ -9,10 +9,13 @@ import {
   type ToolDefinition,
 } from '@/lib/factories';
 import {auditManager} from '@/lib/audit';
+import {runMutation} from '@/src/runtime/mutationQueue';
 import {setProjectReadOnly} from '@/src/features/readOnly/service';
+import {importTools} from '@/server/tools/import';
+import {createHostMocks} from './helpers/host';
 
 const connections: Array<{client: Client; server: McpServer}> = [];
-const savedGlobals = new Map<string, PropertyDescriptor | undefined>();
+const {setGlobal, restore} = createHostMocks();
 let beginAudit: ReturnType<
   typeof spyOn<typeof auditManager, 'beginMcpOperation'>
 >;
@@ -27,15 +30,6 @@ beforeEach(() => {
   finishAudit = spyOn(auditManager, 'finishMcpOperation').mockImplementation(
     () => {},
   );
-  for (const key of [
-    'Undo',
-    'ModelProject',
-    'Blockbench',
-    'Plugins',
-    'localStorage',
-  ]) {
-    savedGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-  }
 });
 
 afterEach(async () => {
@@ -45,20 +39,8 @@ afterEach(async () => {
   }
   beginAudit.mockRestore();
   finishAudit.mockRestore();
-  for (const [key, descriptor] of savedGlobals) {
-    if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-    else Reflect.deleteProperty(globalThis, key);
-  }
-  savedGlobals.clear();
+  restore();
 });
-
-function setGlobal(key: string, value: unknown): void {
-  Object.defineProperty(globalThis, key, {
-    configurable: true,
-    writable: true,
-    value,
-  });
-}
 
 async function connectTool(tool: ToolDefinition): Promise<Client> {
   const server = new McpServer({name: 'tool-test', version: '1'});
@@ -186,6 +168,95 @@ describe('registered tool execution', () => {
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toContain('read-only');
     expect(executed).toBe(false);
+  });
+
+  test('rejects an optional-project mutation when a project opens while queued', async () => {
+    let release!: () => void;
+    let captured!: () => void;
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const snapshotTaken = new Promise<void>(resolve => {
+      captured = resolve;
+    });
+    const blocker = runMutation(async () => {
+      await held;
+    });
+    let visible: ModelProject[] = [];
+    setGlobal('Blockbench', {});
+    setGlobal('ModelProject', {
+      get all() {
+        captured();
+        return visible;
+      },
+    });
+    let executed = false;
+    const client = await connectTool(
+      defineTool({
+        name: 'queued_optional',
+        description: 'Queue probe',
+        status: 'stable',
+        project: 'optional',
+        parameters: z.object({}),
+        async execute() {
+          executed = true;
+          return 'changed';
+        },
+      }),
+    );
+    try {
+      const pending = client.callTool({name: 'queued_optional', arguments: {}});
+      await snapshotTaken;
+      visible = [{uuid: 'opened', selected: true} as ModelProject];
+      release();
+      const result = await pending;
+      expect(result.isError).toBe(true);
+      expect(JSON.stringify(result.content)).toContain(
+        'visible Blockbench tab changed',
+      );
+      expect(executed).toBe(false);
+    } finally {
+      release();
+      await blocker;
+    }
+  });
+
+  test('a failed import never cancels an edit in the newly visible tab', async () => {
+    const a = {uuid: 'a', selected: true};
+    const b = {uuid: 'b', selected: false};
+    let cancelled = false;
+    const edit = {
+      current_save: {},
+      cancelEdit: () => {
+        cancelled = true;
+      },
+    };
+    setGlobal('Undo', {});
+    setGlobal('ModelProject', {all: [a, b]});
+    setGlobal('window', {setTimeout, clearTimeout});
+    setGlobal('Blockbench', {
+      read(
+        _paths: string[],
+        _options: object,
+        callback: (files: object[]) => void,
+      ) {
+        queueMicrotask(() => {
+          a.selected = false;
+          b.selected = true;
+          setGlobal('Undo', edit);
+          callback([{content: '{}'}]);
+        });
+        return true;
+      },
+    });
+    const client = await connectTool(importTools[0]);
+    const result = await client.callTool({
+      name: 'import_bedrock_geometry',
+      arguments: {geojson: 'D:/models/main.json'},
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain('tab changed');
+    expect(cancelled).toBe(false);
   });
 
   test('rolls back only an Undo edit opened by the failed invocation', async () => {

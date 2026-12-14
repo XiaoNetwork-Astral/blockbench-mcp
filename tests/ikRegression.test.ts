@@ -13,26 +13,12 @@ import {
   type AnimatableNode,
 } from '@/src/blockbench/animation';
 import {inspectIKParameters} from '@/server/tools/ik';
+import {runNativeIK} from '@/src/blockbench/ikAnimation';
+import {createHostMocks} from './helpers/host';
 
-const originals = new Map<string, PropertyDescriptor | undefined>();
+const {setGlobal: global, restore} = createHostMocks();
 
-function global(name: string, value: unknown) {
-  if (!originals.has(name))
-    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-  Object.defineProperty(globalThis, name, {
-    value,
-    configurable: true,
-    writable: true,
-  });
-}
-
-afterEach(() => {
-  for (const [name, descriptor] of originals) {
-    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-    else Reflect.deleteProperty(globalThis, name);
-  }
-  originals.clear();
-});
+afterEach(restore);
 
 describe('UV resolution after atlas expansion', () => {
   test('ignores stale per-texture dimensions unless the format actually uses them', () => {
@@ -73,6 +59,50 @@ describe('native animator selection', () => {
     expect(() => assertAnimationChannel(node, 'rotation')).toThrow(
       /does not support/,
     );
+  });
+});
+
+describe('native IK host capabilities', () => {
+  test('uses and restores exposed solver parameters even when native solving throws', () => {
+    const chain = {
+      solveDistanceThreshold: 0.2,
+      minIterationChange: 0.01,
+      maxIteration: 20,
+    };
+    const animator = {
+      chain,
+      displayIK() {
+        expect(chain).toMatchObject({
+          solveDistanceThreshold: 0.05,
+          minIterationChange: 0.005,
+          maxIteration: 7,
+        });
+        throw new Error('simulated native solve failure');
+      },
+    };
+    expect(() =>
+      runNativeIK(animator, {solve_tolerance: 0.05, max_iterations: 7}),
+    ).toThrow(/simulated native solve failure/);
+    expect(chain).toEqual({
+      solveDistanceThreshold: 0.2,
+      minIterationChange: 0.01,
+      maxIteration: 20,
+    });
+  });
+
+  test('uses the host defaults without a chain and rejects requested unavailable parameters', () => {
+    let calls = 0;
+    const animator = {
+      displayIK() {
+        calls++;
+      },
+    };
+    expect(runNativeIK(animator, {})).toBeNull();
+    expect(calls).toBe(1);
+    expect(() => runNativeIK(animator, {max_iterations: 10})).toThrow(
+      /omit solve_tolerance and max_iterations/,
+    );
+    expect(calls).toBe(1);
   });
 });
 
@@ -258,7 +288,7 @@ function limb(mirror = 1, rotated = false) {
   end.position.set(0, -5, -mirror);
   middle.add(end);
   for (const node of [root, middle, end])
-    (node as any).fix_rotation = node.rotation.clone();
+    Object.assign(node, {fix_rotation: node.rotation.clone()});
   parent.updateMatrixWorld(true);
   const options: TwoBoneOptions = {
     pole: parent.localToWorld(new THREE.Vector3(0, 5, 6 * mirror)),

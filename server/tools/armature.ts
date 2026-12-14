@@ -1,87 +1,28 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
 import {elementIdSchema, vec3, meshIdOptionalSchema} from '@/lib/zodObjects';
 import {
   collectOutlinerSubtree,
-  finishCreatedOutlinerEdit,
   resolveUniqueReference,
+  finishCreatedOutlinerEdit,
   rollbackCreatedOutlinerEdit,
 } from '@/lib/modelSafety';
+import {editSelection} from '@/lib/undoSafety';
 
-// ============================================================================
-// Helper Functions
-// ============================================================================
-
-/**
- * Find an armature by UUID or name
- */
-function findArmature(id: string): Armature | undefined {
-  const uuidMatches = Armature.all.filter(armature => armature.uuid === id);
-  if (uuidMatches.length === 1) return uuidMatches[0];
-  if (uuidMatches.length > 1) {
-    throw new Error(
-      `Armature UUID "${id}" is duplicated in the current project.`,
-    );
-  }
-  const nameMatches = Armature.all.filter(armature => armature.name === id);
-  if (nameMatches.length > 1) {
-    throw new Error(
-      `Armature name "${id}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map(armature => armature.uuid).join(', ')}). Use an exact UUID.`,
-    );
-  }
-  return nameMatches[0];
-}
-
-/**
- * Find an armature or throw an error
- */
 function findArmatureOrThrow(id: string): Armature {
-  const armature = findArmature(id);
-  if (!armature) {
-    throw new Error(`Armature not found: ${id}`);
-  }
-  return armature;
+  return resolveUniqueReference(id, Armature.all, 'Armature', 'list_armatures');
 }
 
-/**
- * Find an armature bone by UUID or name
- */
-function findArmatureBone(id: string): ArmatureBone | undefined {
-  const uuidMatches = ArmatureBone.all.filter(bone => bone.uuid === id);
-  if (uuidMatches.length === 1) return uuidMatches[0];
-  if (uuidMatches.length > 1) {
-    throw new Error(
-      `Armature bone UUID "${id}" is duplicated in the current project.`,
-    );
-  }
-  const nameMatches = ArmatureBone.all.filter(bone => bone.name === id);
-  if (nameMatches.length > 1) {
-    throw new Error(
-      `Armature bone name "${id}" is ambiguous (${nameMatches.length} matches: ` +
-        `${nameMatches.map(bone => bone.uuid).join(', ')}). Use an exact UUID.`,
-    );
-  }
-  return nameMatches[0];
-}
-
-/**
- * Find an armature bone or throw an error
- */
 function findArmatureBoneOrThrow(id: string): ArmatureBone {
-  const bone = findArmatureBone(id);
-  if (!bone) {
-    throw new Error(`Armature bone not found: ${id}`);
-  }
-  return bone;
+  return resolveUniqueReference(
+    id,
+    ArmatureBone.all,
+    'Armature bone',
+    'list_armature_bones',
+  );
 }
 
-/**
- * Find a mesh by UUID or name
- */
 function findMesh(id: string): Mesh | undefined {
   const exactUuid = Mesh.all.filter(mesh => mesh.uuid === id);
   if (exactUuid.length === 1) return exactUuid[0];
@@ -160,9 +101,6 @@ function resolveWeightTarget(meshId: string | undefined, boneId: string) {
   return {mesh, bone, armature: meshArmature};
 }
 
-/**
- * Serialize an armature to a plain object
- */
 function serializeArmature(armature: Armature) {
   return {
     uuid: armature.uuid,
@@ -178,9 +116,6 @@ function serializeArmature(armature: Armature) {
   };
 }
 
-/**
- * Serialize an armature bone to a plain object
- */
 function serializeArmatureBone(bone: ArmatureBone) {
   const armature = bone.getArmature();
   return {
@@ -209,10 +144,6 @@ function serializeArmatureBone(bone: ArmatureBone) {
     vertexWeightCount: Object.keys(bone.vertex_weights).length,
   };
 }
-
-// ============================================================================
-// Armature Tool Parameter Schemas
-// ============================================================================
 
 export const listArmaturesParameters = z.object({});
 
@@ -390,13 +321,6 @@ export const clearVertexWeightsParameters = z.object({
   mesh_id: meshIdOptionalSchema,
 });
 
-// ============================================================================
-// Armature Tool Docs
-// ============================================================================
-
-// ============================================================================
-// Armature Tool Docs
-// ============================================================================
 export const armatureTools: ToolDefinition[] = [
   defineTool({
     name: 'list_armatures',
@@ -696,7 +620,8 @@ export const armatureTools: ToolDefinition[] = [
       if (!remove_children && bone.children.length > 0) {
         // Re-parent children to bone's parent
         const parent = bone.parent;
-        for (const child of [...bone.children]) {
+        const childrenToMove = [...bone.children];
+        for (const child of childrenToMove) {
           child.addTo(parent);
         }
       }
@@ -806,14 +731,12 @@ export const armatureTools: ToolDefinition[] = [
     parameters: selectArmatureBonesParameters,
     status: STATUS_STABLE,
     async execute({ids, armature_id, include_descendants, clear_selection}) {
-      if (clear_selection) {
-        unselectAllElements();
-      }
-      let selectedBones: ArmatureBone[] = [];
+      let selectedBones: ArmatureBone[];
       if (armature_id) {
         const armature = findArmatureOrThrow(armature_id);
         selectedBones = armature.getAllBones();
       } else if (ids && ids.length > 0) {
+        selectedBones = [];
         for (const id of ids) {
           const bone = findArmatureBoneOrThrow(id);
           selectedBones.push(bone);
@@ -825,11 +748,19 @@ export const armatureTools: ToolDefinition[] = [
             });
           }
         }
+      } else {
+        selectedBones = [];
       }
-      for (const bone of selectedBones) {
-        bone.select();
-      }
-      updateSelection();
+      selectedBones = [
+        ...new Map(selectedBones.map(bone => [bone.uuid, bone])).values(),
+      ];
+
+      // Resolve the full batch before mutation; select() clears host selection per bone.
+      editSelection('Agent selected armature bones', () => {
+        if (clear_selection) unselectAllElements();
+        for (const bone of selectedBones) bone.markAsSelected(false);
+        updateSelection();
+      });
       return JSON.stringify(
         {
           message: `Selected ${selectedBones.length} bone(s)`,

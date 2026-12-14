@@ -2,7 +2,9 @@ export const MAX_BBMODEL_BYTES = 50 * 1024 * 1024;
 
 function isAbsoluteLocalPath(path: string): boolean {
   return (
-    /^[a-z]:[\\/]/i.test(path) || /^\\\\/.test(path) || path.startsWith('/')
+    /^[a-z]:[\\/]/i.test(path) ||
+    path.startsWith('\\\\') ||
+    path.startsWith('/')
   );
 }
 

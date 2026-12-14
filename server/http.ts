@@ -2,10 +2,11 @@ import {createMcpHandler} from '@modelcontextprotocol/server';
 import type {Server, Socket} from 'node:net';
 import {createServer as createMcpServer} from '@/server/server';
 import {
-  registerPromptsOnServer,
   registerResourcesOnServer,
   registerToolsOnServer,
 } from '@/lib/factories';
+import {registerPromptsOnServer} from '@/server/prompts';
+import {hytaleEnabled} from '@/server/tools';
 import {isAuthorizedMcpRequest} from '@/lib/security';
 import {formatMcpHostForUrl} from '@/lib/pluginSettings';
 
@@ -126,7 +127,7 @@ function createProtocolHandler() {
       const server = createMcpServer();
       registerToolsOnServer(server);
       registerResourcesOnServer(server);
-      registerPromptsOnServer(server);
+      registerPromptsOnServer(server, hytaleEnabled);
       return server;
     },
     {legacy: 'stateless'},
@@ -344,6 +345,7 @@ export function createStatelessHttpServer(
             );
           }
           socket.destroy();
+          return undefined;
         })
         .finally(() => {
           busySockets.delete(socket);

@@ -1,13 +1,8 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL} from '@/lib/constants';
-import {
-  findElementOrThrow,
-  imageContent,
-  withTemporaryAnimationPose,
-} from '@/lib/util';
+import {findElementOrThrow, imageContent} from '@/lib/util';
+import {withTemporaryAnimationPose} from '@/src/blockbench/render';
 import {type InspectableGeometryNode} from '@/lib/sceneGeometry';
 import {analyzeUvIntegrity} from '@/lib/uvIntegrity';
 import {

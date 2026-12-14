@@ -3,7 +3,7 @@
 - Repository: https://github.com/XiaoNetwork-Astral/blockbench-mcp
 - Upstream: https://github.com/jasonjgardner/blockbench-mcp-plugin
 - License: GPL-3.0-only
-- Version: 2.2.0
+- Version: 2.3.0
 - Artifact: `dist/blockbench_mcp.js`
 - Default MCP URL: `http://127.0.0.1:3000/bb-mcp`
 
@@ -13,19 +13,17 @@
 - Validation tools provide transformed-contact, UV-integrity, snapshot/diff (the latest eight in-memory snapshots per project), repeatable view/debug-pass, visibility, and native-animation sweep operations.
 - YSM tools provide workspace synchronization, source-backed Molang discovery, parsing, semantic/runtime validation, deterministic simulation, clone-only preview, and targeted JSONC editing.
 - Every tool accepts its operation-specific input object directly.
-- Project-scoped calls use the Blockbench tab visible when execution begins; `select_project` visibly changes the tab.
+- Project-scoped calls target the Blockbench tab visible when the call starts. `select_project` switches tabs.
 
 ## Modeling
 
-- Read `AGENTS.md` before modeling. Apply project-specific instructions only when the current workspace supplies them.
-- Creation defaults to the Outliner root and duplication stays beside the original; supply a parent when building hierarchy, and always name the destination when reparenting.
-- Check important attachments with coordinates and front, side, top, and three-quarter views.
-- Work in small stages and ask the user to inspect when structure or depth is uncertain.
-- Do not overwrite baselines or discard unsaved work without explicit authorization.
+- New geometry defaults to the Outliner root. Duplicates stay beside the original. Reparenting requires an explicit destination.
+- `model_creation_strategy` offers optional format and modeling examples. No prompt or particular order of operations is required.
+- Read-only projects allow inspection and navigation. File replacement and discarding unsaved work require explicit authorization.
 
 ## Development
 
-- Install: `bun install`
+- Install: `bun install --frozen-lockfile --ignore-scripts`
 - Test: `bun run check`
 - Build: `bun run build`
 - Contribution rules: `CONTRIBUTING.md`

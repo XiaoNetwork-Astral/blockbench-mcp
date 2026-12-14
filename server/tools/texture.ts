@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {
@@ -9,25 +7,23 @@ import {
   findElementOrThrow,
   findTextureOrThrow,
   findTextureGroupOrThrow,
-  getChannelTextureInfo,
 } from '@/lib/util';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
-import {applyTextureCreationSettings} from '@/lib/toolFixes';
+import {assertProjectMayBeMutated} from '@/lib/projectAccess';
+import {requireIdleUndo} from '@/lib/undoSafety';
+import {auditManager} from '@/lib/audit';
+import {getVisibleProject} from '@/src/blockbench/projects';
 import {
-  applyMaterialChannelAssignments,
-  assignTexturesToGroup,
-  resolveMaterialConfigPath,
-  type MaterialChannel,
-  type MaterialChannelAssignments,
-} from '@/lib/materialConfig';
+  materialTools,
+  type TextureGroupUndoAspects,
+} from '@/server/tools/materials';
+import {applyTextureCreationSettings} from '@/lib/toolFixes';
+import {assignTexturesToGroup} from '@/lib/materialConfig';
 import {
   applyTextureToResolvedFaces,
   type FaceTextureElementTarget,
 } from '@/lib/faceTextures';
-import {
-  assertExternalWriteAllowed,
-  prepareTextureForMutation,
-} from '@/lib/textureSafety';
+import {prepareTextureForMutation} from '@/lib/textureSafety';
 import {
   colorSchema,
   elementIdSchema,
@@ -38,69 +34,7 @@ import {
   renderSidesEnum,
 } from '@/lib/zodObjects';
 
-type TextureGroupUndoAspects = UndoAspects & {
-  texture_groups: TextureGroup[];
-};
-
-type RuntimeTextureGroupMaterialConfig = TextureGroupMaterialConfig & {
-  subsurface_value?: number;
-};
-
-function materialConfig(
-  group: TextureGroup,
-): RuntimeTextureGroupMaterialConfig {
-  return group.material_config as RuntimeTextureGroupMaterialConfig;
-}
-
-function replaceNumericArray(
-  target: number[],
-  values: readonly number[],
-): void {
-  target.splice(0, target.length, ...values);
-}
-
-function resolveMaterialAssignments(
-  textureGroup: TextureGroup,
-  requests: Partial<Record<MaterialChannel, string | undefined>>,
-  clearForUniform: Partial<Record<MaterialChannel, boolean>> = {},
-) {
-  const assignments: MaterialChannelAssignments = {};
-  const targets: Texture[] = [];
-  for (const channel of ['color', 'normal', 'height', 'mer'] as const) {
-    const reference = requests[channel];
-    if (reference === undefined && !clearForUniform[channel]) continue;
-    if (reference === undefined || reference === 'none') {
-      assignments[channel] = null;
-      continue;
-    }
-    const texture = findTextureOrThrow(reference);
-    assignments[channel] = texture;
-    targets.push(texture);
-  }
-  const current = textureGroup.getTextures();
-  const textures = [
-    ...new Map(
-      [...current, ...targets].map(texture => [texture.uuid, texture] as const),
-    ).values(),
-  ];
-  const groups = [
-    ...new Map(
-      [
-        textureGroup,
-        ...targets.map(texture =>
-          TextureGroup.all.find(group => group.uuid === texture.group),
-        ),
-      ]
-        .filter((group): group is TextureGroup => Boolean(group))
-        .map(group => [group.uuid, group] as const),
-    ).values(),
-  ];
-  return {assignments, textures, groups};
-}
-
-// ============================================================================
-// Texture Tool Parameter Schemas
-// ============================================================================
+declare const tinycolor: typeof import('tinycolor2');
 
 export const createTextureParameters = z
   .object({
@@ -127,11 +61,13 @@ export const createTextureParameters = z
     group: z.string().optional(),
     fill_color: colorSchema
       .optional()
-      .describe('RGBA color to fill the texture, as tuple or HEX string.'),
+      .describe('Canvas fill color as RGBA, hex, or a color name.'),
     layer_name: z
       .string()
       .optional()
-      .describe('Name of the texture layer. Required if fill_color is set.'),
+      .describe(
+        'Optional name for the initial layer. Omit to create a flat texture.',
+      ),
     pbr_channel: pbrChannelEnum
       .optional()
       .describe(
@@ -151,10 +87,6 @@ export const createTextureParameters = z
   .refine(params => !(params.data && params.fill_color), {
     message: "The 'data' and 'fill_color' properties cannot both be defined.",
     path: ['data', 'fill_color'],
-  })
-  .refine(params => !(params.fill_color && !params.layer_name), {
-    message: "The 'layer_name' property is required when 'fill_color' is set.",
-    path: ['layer_name', 'fill_color'],
   })
   .refine(
     ({width, height}) => (width === undefined) === (height === undefined),
@@ -227,127 +159,10 @@ export const getTextureParameters = z.object({
   texture: textureIdOptionalSchema,
 });
 
-export const createPbrMaterialParameters = z.object({
-  name: z.string().describe('Name of the material.'),
-  color_texture: z
-    .string()
-    .optional()
-    .describe('Texture ID/name for the color (albedo) channel.'),
-  normal_texture: z
-    .string()
-    .optional()
-    .describe('Texture ID/name for the normal map channel.'),
-  height_texture: z
-    .string()
-    .optional()
-    .describe('Texture ID/name for the height/displacement map channel.'),
-  mer_texture: z
-    .string()
-    .optional()
-    .describe(
-      'Texture ID/name for the MER (Metalness/Emissive/Roughness) channel.',
-    ),
-  color_value: z
-    .array(z.number().min(0).max(255))
-    .length(4)
-    .optional()
-    .describe(
-      'Uniform RGBA color [R,G,B,A] when no color texture is provided.',
-    ),
-  mer_value: z
-    .array(z.number().min(0).max(255))
-    .length(3)
-    .optional()
-    .describe(
-      'Uniform MER values [Metalness, Emissive, Roughness] (0-255) when no MER texture is provided.',
-    ),
-  subsurface_value: z
-    .number()
-    .min(0)
-    .max(255)
-    .optional()
-    .describe(
-      'Subsurface scattering value (0-255) for Bedrock 1.21.30+ materials.',
-    ),
-});
-
-export const configureMaterialParameters = z
-  .object({
-    material: z.string().describe('Material name or UUID to configure.'),
-    color_texture: z
-      .string()
-      .optional()
-      .describe(
-        "Texture ID/name for the color channel, or 'none' to use uniform color.",
-      ),
-    normal_texture: z
-      .string()
-      .optional()
-      .describe("Texture ID/name for the normal map, or 'none' to remove."),
-    height_texture: z
-      .string()
-      .optional()
-      .describe("Texture ID/name for the height map, or 'none' to remove."),
-    mer_texture: z
-      .string()
-      .optional()
-      .describe(
-        "Texture ID/name for MER channel, or 'none' to use uniform values.",
-      ),
-    color_value: z
-      .array(z.number().min(0).max(255))
-      .length(4)
-      .optional()
-      .describe('Uniform RGBA color [R,G,B,A] when no color texture.'),
-    mer_value: z
-      .array(z.number().min(0).max(255))
-      .length(3)
-      .optional()
-      .describe('Uniform MER values [Metalness, Emissive, Roughness] (0-255).'),
-    subsurface_value: z
-      .number()
-      .min(0)
-      .max(255)
-      .optional()
-      .describe('Subsurface scattering value (0-255).'),
-  })
-  .refine(
-    value =>
-      Object.entries(value).some(
-        ([key, entry]) => key !== 'material' && entry !== undefined,
-      ),
-    {message: 'Configure at least one material channel or uniform value.'},
-  );
-
-export const listMaterialsParameters = z.object({});
-
-export const getMaterialInfoParameters = z.object({
-  material: z.string().describe('Material name or UUID.'),
-});
-
-export const importTextureSetParameters = z.object({
-  path: z.string().describe('Path to the .texture_set.json file to import.'),
-});
-
-export const assignTextureChannelParameters = z.object({
-  material: z.string().describe('Material name or UUID.'),
-  texture: textureIdSchema.describe('Texture name or UUID to assign.'),
-  channel: pbrChannelEnum.describe('PBR channel to assign the texture to.'),
-});
-
-export const saveMaterialConfigParameters = z.object({
-  material: z.string().describe('Material name or UUID to save.'),
-  path: z
-    .string()
-    .min(1)
-    .optional()
-    .describe('Optional absolute .texture_set.json output path.'),
-});
-
 const TEXTURE_LOAD_TIMEOUT_MS = 15_000;
 
 function waitForTextureImage(
-  texture: Texture,
+  texture: Texture & {keep_size?: boolean},
   startLoading: () => void,
   sourceDescription: string,
 ): Promise<void> {
@@ -385,11 +200,42 @@ function waitForTextureImage(
     texture.img.addEventListener('load', onLoad);
     texture.img.addEventListener('error', onError);
     try {
+      texture.keep_size = true;
       startLoading();
     } catch (error) {
       finish(error instanceof Error ? error : new Error(String(error)));
     }
   });
+}
+
+async function loadTextureImage(
+  texture: Texture,
+  startLoading: () => void,
+  sourceDescription: string,
+): Promise<void> {
+  try {
+    await waitForTextureImage(texture, startLoading, sourceDescription);
+  } finally {
+    texture.stopWatcher();
+  }
+}
+
+function assertTextureCreationContext(
+  project: ModelProject | null,
+  textureGroup: TextureGroup | undefined,
+): asserts project is ModelProject {
+  if (!project || getVisibleProject() !== project) {
+    throw new Error(
+      'The visible Blockbench tab changed while creating the texture. ' +
+        'No changes were made; call the tool again for the tab that is visible now.',
+    );
+  }
+  assertProjectMayBeMutated(project, 'create_texture');
+  if (textureGroup && !project.texture_groups.includes(textureGroup)) {
+    throw new Error(
+      'The target texture group is no longer available in the visible project.',
+    );
+  }
 }
 
 function createSizedTextureDataUrl(
@@ -416,21 +262,13 @@ async function resizeTextureSource(
   const resizedSource = createSizedTextureDataUrl(width, height, ctx => {
     ctx.drawImage(texture.canvas, 0, 0, width, height);
   });
-  (texture as Texture & {keep_size?: boolean}).keep_size = true;
-  await waitForTextureImage(
+  await loadTextureImage(
     texture,
     () => texture.fromDataURL(resizedSource),
     `resized ${width}×${height} texture`,
   );
 }
 
-// ============================================================================
-// Texture Tool Docs
-// ============================================================================
-
-// ============================================================================
-// Texture Tool Docs
-// ============================================================================
 export const textureTools: ToolDefinition[] = [
   defineTool({
     name: 'create_texture',
@@ -457,17 +295,12 @@ export const textureTools: ToolDefinition[] = [
       },
       context,
     ) {
+      const project = context.project;
       const textureGroup = group ? findTextureGroupOrThrow(group) : undefined;
       const resolvedGroup = textureGroup?.uuid;
       const initialWidth = width ?? 16;
       const initialHeight = height ?? 16;
-      Undo.initEdit({
-        textures: [],
-        selected_texture: true,
-        bitmap: true,
-        collections: [],
-      });
-      let texture = new Texture({
+      const texture = new Texture({
         name,
         width: initialWidth,
         height: initialHeight,
@@ -477,123 +310,126 @@ export const textureTools: ToolDefinition[] = [
         render_sides,
         internal: true,
       });
-      const addedTexture = (
-        texture.add as unknown as () => Texture | undefined
-      ).call(texture);
-      if (addedTexture instanceof Texture) texture = addedTexture;
-      try {
-        if (data) {
-          (
-            texture as Texture & {
-              keep_size?: boolean;
-            }
-          ).keep_size = true;
-          if (data.startsWith('data:image/')) {
-            await waitForTextureImage(
-              texture,
-              () => texture.fromDataURL(data),
-              'the supplied data URL',
-            );
-          } else {
-            const localPath = data.replace(/^file:\/\/\/?/, '');
-            await waitForTextureImage(
-              texture,
-              () => {
-                texture.fromFile({
-                  name: localPath.split(/[\/\\]/).pop() || localPath,
-                  path: localPath,
-                });
-              },
-              `texture file "${localPath}"`,
-            );
-          }
-          if (width !== undefined && height !== undefined) {
-            await resizeTextureSource(texture, width, height);
-          }
-        } else {
-          const source = createSizedTextureDataUrl(
-            initialWidth,
-            initialHeight,
-            ctx => {
-              if (!fill_color) return;
-              const color = Array.isArray(fill_color)
-                ? // @ts-ignore - tinycolor is available globally in Blockbench
-                  tinycolor({
-                    r: Number(fill_color[0]),
-                    g: Number(fill_color[1]),
-                    b: Number(fill_color[2]),
-                    a: Number(fill_color[3] ?? 255) / 255,
-                  })
-                : // @ts-ignore - tinycolor is available globally in Blockbench
-                  tinycolor(fill_color);
-              ctx.fillStyle = color.toRgbString().toLowerCase();
-              ctx.fillRect(0, 0, initialWidth, initialHeight);
-            },
-          );
-          (
-            texture as Texture & {
-              keep_size?: boolean;
-            }
-          ).keep_size = true;
-          await waitForTextureImage(
+      if (data) {
+        if (data.startsWith('data:image/')) {
+          await loadTextureImage(
             texture,
-            () => texture.fromDataURL(source),
-            `${initialWidth}×${initialHeight} texture canvas`,
+            () => texture.fromDataURL(data),
+            'the supplied data URL',
+          );
+        } else {
+          const localPath = data.replace(/^file:\/\/\/?/, '');
+          await loadTextureImage(
+            texture,
+            () => {
+              texture.fromFile({
+                name: localPath.split(/[/\\]/).pop() || localPath,
+                path: localPath,
+              });
+            },
+            `texture file "${localPath}"`,
           );
         }
-        // Imported files are sources, not shared writable backing stores for
-        // the new project texture. Detach before the creation Undo is finished.
-        prepareTextureForMutation(context.project!, texture);
-        const finalWidth = width ?? texture.width;
-        const finalHeight = height ?? texture.height;
-        if (!finalWidth || !finalHeight) {
-          throw new Error(
-            `Texture "${name}" did not expose valid source dimensions.`,
-          );
+        if (width !== undefined && height !== undefined) {
+          await resizeTextureSource(texture, width, height);
         }
-        texture.layers_enabled = false;
-        if (data) texture.fillParticle();
-        applyTextureCreationSettings(texture, {
-          name,
-          width: finalWidth,
-          height: finalHeight,
-          group: resolvedGroup,
-          pbrChannel: pbr_channel,
-          renderMode: render_mode,
-          renderSides: render_sides,
-        });
-        if (layer_name) {
-          if (!texture.layers_enabled) texture.activateLayers(true);
-          if (texture.selected_layer) texture.selected_layer.name = layer_name;
-        }
-        Undo.finishEdit('Agent created texture', {
-          textures: [texture],
+      } else {
+        const source = createSizedTextureDataUrl(
+          initialWidth,
+          initialHeight,
+          ctx => {
+            if (!fill_color) return;
+            const color = Array.isArray(fill_color)
+              ? tinycolor({
+                  r: fill_color[0],
+                  g: fill_color[1],
+                  b: fill_color[2],
+                  a: fill_color[3] / 255,
+                })
+              : tinycolor(fill_color);
+            ctx.fillStyle = color.toRgbString();
+            ctx.fillRect(0, 0, initialWidth, initialHeight);
+          },
+        );
+        await loadTextureImage(
+          texture,
+          () => texture.fromDataURL(source),
+          `${initialWidth}×${initialHeight} texture canvas`,
+        );
+      }
+      assertTextureCreationContext(project, textureGroup);
+      const finalWidth = width ?? texture.width;
+      const finalHeight = height ?? texture.height;
+      if (!finalWidth || !finalHeight) {
+        throw new Error(
+          `Texture "${name}" did not expose valid source dimensions.`,
+        );
+      }
+
+      // The image is ready. Commit the texture and its optional layer in one edit.
+      return auditManager.recordEdits(context.audit, () => {
+        const undo = requireIdleUndo();
+        undo.initEdit({
+          textures: [],
           selected_texture: true,
           bitmap: true,
           collections: [],
         });
-        Canvas.updateAll();
-        const image = imageContent({url: texture.getDataURL()});
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: JSON.stringify({
-                name: texture.name,
-                uuid: texture.uuid,
-                id: texture.id,
-                width: texture.width,
-                height: texture.height,
-              }),
-            },
-            ...image.content,
-          ],
-        };
-      } catch (error) {
-        (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
-        if (Texture.all.includes(texture)) texture.remove(true);
-        throw error;
-      }
+        const token = undo.current_save;
+        try {
+          if (texture.add() !== texture) {
+            throw new Error(
+              `A texture already exists at "${texture.path}". The existing texture was left unchanged.`,
+            );
+          }
+          prepareTextureForMutation(project, texture);
+          texture.layers_enabled = false;
+          if (data) texture.fillParticle();
+          applyTextureCreationSettings(texture, {
+            name,
+            width: finalWidth,
+            height: finalHeight,
+            group: resolvedGroup,
+            pbrChannel: pbr_channel,
+            renderMode: render_mode,
+            renderSides: render_sides,
+          });
+          if (layer_name) {
+            texture.activateLayers(false);
+            if (texture.selected_layer)
+              texture.selected_layer.name = layer_name;
+          }
+          const image = imageContent({url: texture.getDataURL()});
+          Canvas.updateAll();
+          undo.finishEdit('Agent created texture', {
+            textures: [texture],
+            selected_texture: true,
+            bitmap: true,
+            collections: [],
+          });
+          return {
+            content: [
+              {
+                type: 'text' as const,
+                text: JSON.stringify({
+                  name: texture.name,
+                  uuid: texture.uuid,
+                  id: texture.id,
+                  width: texture.width,
+                  height: texture.height,
+                }),
+              },
+              ...image.content,
+            ],
+          };
+        } catch (error) {
+          if (token && Undo === undo && undo.current_save === token) {
+            undo.cancelEdit(true);
+            if (project.textures.includes(texture)) texture.remove(true);
+          }
+          throw error;
+        }
+      });
     },
   }),
 
@@ -773,7 +609,7 @@ export const textureTools: ToolDefinition[] = [
         textureGroup = new TextureGroup({name, is_material}).add();
         assignTexturesToGroup(textureGroup.uuid, textureList);
       } catch (error) {
-        (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
+        Undo.cancelEdit(true);
         if (textureGroup && TextureGroup.all.includes(textureGroup))
           textureGroup.remove();
         throw error;
@@ -836,416 +672,7 @@ export const textureTools: ToolDefinition[] = [
       return imageContent({url: image.getDataURL()});
     },
   }),
-
-  defineTool({
-    name: 'create_pbr_material',
-    description:
-      'Creates a new PBR material (texture group with is_material=true) and optionally assigns textures to PBR channels. Use this for Minecraft Bedrock resource packs or any format supporting PBR.',
-    annotations: {
-      title: 'Create PBR Material',
-      destructiveHint: true,
-    },
-    parameters: createPbrMaterialParameters,
-    status: STATUS_EXPERIMENTAL,
-    async execute({
-      name,
-      color_texture,
-      normal_texture,
-      height_texture,
-      mer_texture,
-      color_value,
-      mer_value,
-      subsurface_value,
-    }) {
-      const channelReferences = [
-        [color_texture, 'color'],
-        [normal_texture, 'normal'],
-        [height_texture, 'height'],
-        [mer_texture, 'mer'],
-      ] as const;
-      const channelAssignments = channelReferences
-        .filter((entry): entry is [string, (typeof entry)[1]] =>
-          Boolean(entry[0]),
-        )
-        .map(([reference, channel]) => ({
-          texture: findTextureOrThrow(reference),
-          channel,
-        }));
-      const duplicateTexture = channelAssignments.find(
-        ({texture}, index) =>
-          channelAssignments.findIndex(
-            candidate => candidate.texture.uuid === texture.uuid,
-          ) !== index,
-      );
-      if (duplicateTexture) {
-        throw new Error(
-          `Texture "${duplicateTexture.texture.name}" cannot occupy more than one PBR channel.`,
-        );
-      }
-      const texturesToAdd = [
-        ...new Map(
-          channelAssignments.map(
-            ({texture}) => [texture.uuid, texture] as const,
-          ),
-        ).values(),
-      ];
-      Undo.initEdit({
-        texture_groups: [],
-        textures: texturesToAdd,
-        collections: [],
-      } as TextureGroupUndoAspects);
-      let textureGroup: TextureGroup | undefined;
-      try {
-        textureGroup = new TextureGroup({name, is_material: true});
-        if (color_value) {
-          replaceNumericArray(
-            textureGroup.material_config.color_value,
-            color_value,
-          );
-        }
-        if (mer_value) {
-          replaceNumericArray(
-            textureGroup.material_config.mer_value,
-            mer_value,
-          );
-        }
-        if (subsurface_value !== undefined) {
-          materialConfig(textureGroup).subsurface_value = subsurface_value;
-        }
-        textureGroup.material_config.saved = false;
-        textureGroup.add();
-        for (const {texture, channel} of channelAssignments) {
-          texture.group = textureGroup.uuid;
-          texture.pbr_channel = channel;
-        }
-      } catch (error) {
-        (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
-        if (textureGroup && TextureGroup.all.includes(textureGroup))
-          textureGroup.remove();
-        throw error;
-      }
-      Undo.finishEdit('Agent created PBR material', {
-        texture_groups: [textureGroup],
-        textures: texturesToAdd,
-        collections: [],
-      } as TextureGroupUndoAspects);
-      textureGroup.updateMaterial();
-      Canvas.updateAll();
-      return JSON.stringify({
-        success: true,
-        material: {
-          name: textureGroup.name,
-          uuid: textureGroup.uuid,
-          is_material: true,
-          channels: {
-            color: color_texture ? true : !!color_value,
-            normal: !!normal_texture,
-            height: !!height_texture,
-            mer: mer_texture ? true : !!mer_value,
-          },
-        },
-      });
-    },
-  }),
-
-  defineTool({
-    name: 'configure_material',
-    description:
-      "Configures an existing PBR material's properties including channel assignments, uniform values, and subsurface scattering.",
-    annotations: {
-      title: 'Configure Material',
-      destructiveHint: true,
-    },
-    parameters: configureMaterialParameters,
-    status: STATUS_EXPERIMENTAL,
-    async execute({
-      material,
-      color_texture,
-      normal_texture,
-      height_texture,
-      mer_texture,
-      color_value,
-      mer_value,
-      subsurface_value,
-    }) {
-      const textureGroup = findTextureGroupOrThrow(material);
-      const resolved = resolveMaterialAssignments(
-        textureGroup,
-        {
-          color: color_texture,
-          normal: normal_texture,
-          height: height_texture,
-          mer: mer_texture,
-        },
-        {
-          color: color_value !== undefined && color_texture === undefined,
-          mer: mer_value !== undefined && mer_texture === undefined,
-        },
-      );
-      Undo.initEdit({
-        texture_groups: resolved.groups,
-        textures: resolved.textures,
-      } as TextureGroupUndoAspects);
-      const changes = applyMaterialChannelAssignments(
-        textureGroup.uuid,
-        resolved.textures,
-        resolved.assignments,
-      );
-      if (color_value) {
-        replaceNumericArray(
-          textureGroup.material_config.color_value,
-          color_value,
-        );
-      }
-      if (mer_value) {
-        replaceNumericArray(textureGroup.material_config.mer_value, mer_value);
-      }
-      if (subsurface_value !== undefined) {
-        materialConfig(textureGroup).subsurface_value = subsurface_value;
-      }
-      textureGroup.material_config.saved = false;
-      Undo.finishEdit('Agent configured material');
-      for (const group of resolved.groups) group.updateMaterial();
-      Canvas.updateAll();
-      return JSON.stringify(
-        {
-          material: {uuid: textureGroup.uuid, name: textureGroup.name},
-          assigned_channels: changes.assigned,
-          detached_texture_uuids: changes.detached,
-          uniform_values: {
-            color: [...textureGroup.material_config.color_value],
-            mer: [...textureGroup.material_config.mer_value],
-            subsurface: materialConfig(textureGroup).subsurface_value ?? null,
-          },
-        },
-        null,
-        2,
-      );
-    },
-  }),
-
-  defineTool({
-    name: 'list_materials',
-    description:
-      'Lists all PBR materials (texture groups with is_material=true) and their assigned textures per channel.',
-    annotations: {
-      title: 'List Materials',
-      readOnlyHint: true,
-    },
-    parameters: listMaterialsParameters,
-    status: STATUS_STABLE,
-    async execute() {
-      // @ts-ignore - TextureGroup is globally available
-      const materials = TextureGroup.all.filter(
-        (g: TextureGroup) => g.is_material,
-      );
-      const result = materials.map((group: TextureGroup) => {
-        const textures = group.getTextures();
-        return {
-          name: group.name,
-          uuid: group.uuid,
-          channels: {
-            color: getChannelTextureInfo(textures, 'color'),
-            normal: getChannelTextureInfo(textures, 'normal'),
-            height: getChannelTextureInfo(textures, 'height'),
-            mer: getChannelTextureInfo(textures, 'mer'),
-          },
-          config: {
-            color_value: group.material_config.color_value,
-            mer_value: group.material_config.mer_value,
-            subsurface_value: materialConfig(group).subsurface_value,
-            saved: group.material_config.saved,
-          },
-        };
-      });
-      return JSON.stringify(result, null, 2);
-    },
-  }),
-
-  defineTool({
-    name: 'get_material_info',
-    description:
-      'Gets detailed information about a PBR material including the compiled texture_set.json preview for Bedrock export.',
-    annotations: {
-      title: 'Get Material Info',
-      readOnlyHint: true,
-    },
-    parameters: getMaterialInfoParameters,
-    status: STATUS_STABLE,
-    async execute({material}) {
-      const textureGroup = findTextureGroupOrThrow(material);
-      const textures = textureGroup.getTextures();
-      // Get compiled texture_set.json
-      let textureSetJson = null;
-      try {
-        textureSetJson = textureGroup.material_config.compileForBedrock();
-      } catch {
-        // Format might not support texture_set.json
-      }
-      const result = {
-        name: textureGroup.name,
-        uuid: textureGroup.uuid,
-        is_material: textureGroup.is_material,
-        textures: textures.map((tex: Texture) => ({
-          name: tex.name,
-          uuid: tex.uuid,
-          pbr_channel: tex.pbr_channel,
-          width: tex.width,
-          height: tex.height,
-          render_mode: tex.render_mode,
-          render_sides: tex.render_sides,
-        })),
-        config: {
-          color_value: textureGroup.material_config.color_value,
-          mer_value: textureGroup.material_config.mer_value,
-          subsurface_value: materialConfig(textureGroup).subsurface_value,
-          saved: textureGroup.material_config.saved,
-          file_path: textureGroup.material_config.getFilePath(),
-        },
-        texture_set_json: textureSetJson,
-      };
-      return JSON.stringify(result, null, 2);
-    },
-  }),
-
-  defineTool({
-    name: 'import_texture_set',
-    description:
-      'Imports a Minecraft Bedrock texture_set.json file and creates a PBR material with the associated textures.',
-    annotations: {
-      title: 'Import Texture Set',
-      destructiveHint: true,
-      openWorldHint: true,
-    },
-    parameters: importTextureSetParameters,
-    status: STATUS_EXPERIMENTAL,
-    async execute({path}) {
-      // Validate path ends with texture_set.json
-      if (!path.endsWith('.texture_set.json')) {
-        throw new Error(
-          "Path must end with '.texture_set.json'. Example: 'path/to/mytexture.texture_set.json'",
-        );
-      }
-      const fs = requireNativeModule('fs');
-      if (!fs) {
-        throw new Error(
-          'Blockbench did not grant access to the selected texture-set file.',
-        );
-      }
-      if (!fs.existsSync(path)) {
-        throw new Error(`File not found: ${path}`);
-      }
-      // Use Blockbench's importTextureSet function
-      // @ts-ignore - importTextureSet is globally available
-      importTextureSet({path, name: path.split(/[\/\\]/).pop()});
-      return `Imported texture set from "${path}". Check the textures panel for the new material.`;
-    },
-  }),
-
-  defineTool({
-    name: 'assign_texture_channel',
-    description:
-      'Assigns a texture to a specific PBR channel within a material.',
-    annotations: {
-      title: 'Assign Texture Channel',
-      destructiveHint: true,
-    },
-    parameters: assignTextureChannelParameters,
-    status: STATUS_EXPERIMENTAL,
-    async execute({material, texture, channel}) {
-      const textureGroup = findTextureGroupOrThrow(material);
-      const tex = findTextureOrThrow(texture);
-      const resolved = resolveMaterialAssignments(textureGroup, {
-        [channel]: tex.uuid,
-      });
-      Undo.initEdit({
-        texture_groups: resolved.groups,
-        textures: resolved.textures,
-      } as TextureGroupUndoAspects);
-      const changes = applyMaterialChannelAssignments(
-        textureGroup.uuid,
-        resolved.textures,
-        resolved.assignments,
-      );
-      textureGroup.material_config.saved = false;
-      Undo.finishEdit('Agent assigned texture channel');
-      for (const group of resolved.groups) group.updateMaterial();
-      Canvas.updateAll();
-      return JSON.stringify(
-        {
-          material: {uuid: textureGroup.uuid, name: textureGroup.name},
-          texture: {uuid: tex.uuid, name: tex.name},
-          channel,
-          detached_texture_uuids: changes.detached,
-        },
-        null,
-        2,
-      );
-    },
-  }),
-
-  defineTool({
-    name: 'save_material_config',
-    description:
-      "Saves the material's texture_set.json file to disk (Bedrock format). Requires the color texture to have a valid file path.",
-    annotations: {
-      title: 'Save Material Config',
-      destructiveHint: true,
-      openWorldHint: true,
-    },
-    parameters: saveMaterialConfigParameters,
-    status: STATUS_EXPERIMENTAL,
-    async execute({material, path}, context) {
-      const textureGroup = findTextureGroupOrThrow(material);
-      const colorTexture = textureGroup
-        .getTextures()
-        .find(texture => texture.pbr_channel === 'color') as
-        | (Texture & {
-            relative_path?: string;
-          })
-        | undefined;
-      const filePath = resolveMaterialConfigPath({
-        explicitPath: path,
-        nativePath: textureGroup.material_config.getFilePath(),
-        colorTexturePath:
-          colorTexture?.path || colorTexture?.relative_path || null,
-        projectSavePath: context.project?.save_path || null,
-        materialName: textureGroup.name,
-        pathApi: PathModule,
-      });
-      if (!filePath.toLocaleLowerCase().endsWith('.texture_set.json')) {
-        throw new Error(
-          "Material config path must end with '.texture_set.json'.",
-        );
-      }
-      assertExternalWriteAllowed(
-        filePath,
-        context.project!,
-        'save_material_config',
-      );
-      const fs = requireNativeModule('fs');
-      if (!fs)
-        throw new Error(
-          'Blockbench did not grant filesystem access for this save.',
-        );
-      fs.mkdirSync(PathModule.dirname(filePath), {recursive: true});
-      fs.writeFileSync(
-        filePath,
-        `${autoStringify(textureGroup.material_config.compileForBedrock())}\n`,
-        'utf8',
-      );
-      textureGroup.material_config.saved = true;
-      return JSON.stringify(
-        {
-          material: {uuid: textureGroup.uuid, name: textureGroup.name},
-          path: filePath,
-          saved: true,
-        },
-        null,
-        2,
-      );
-    },
-  }),
+  ...materialTools,
 
   defineTool({
     name: 'remove_texture',
@@ -1344,7 +771,7 @@ export const textureTools: ToolDefinition[] = [
           if (wasDefault) replacementTexture.setAsDefaultTexture();
         }
       } catch (error) {
-        (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
+        Undo.cancelEdit(true);
         throw error;
       }
       const afterAspects = {

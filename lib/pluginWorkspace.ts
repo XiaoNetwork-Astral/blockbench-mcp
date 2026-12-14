@@ -7,11 +7,10 @@ import {
   LEGACY_PLUGIN_WORKSPACE_STORAGE_KEY,
 } from '@/lib/brandingMigration';
 
-type ScopedFs = typeof import('node:fs');
 type CryptoModule = typeof import('node:crypto');
 
 let workspaceRoot = '';
-let scopedFs: ScopedFs | null = null;
+let scopedFs: ScopedFS | null = null;
 let cryptoModule: CryptoModule | null = null;
 
 function normalizedRoot(value: unknown): string {
@@ -88,18 +87,18 @@ export function ensurePluginWorkspaceAccess(
 ): boolean {
   if (!getPluginWorkspaceRoot()) return false;
   if (scopedFs) return true;
-  // @ts-ignore - Blockbench's generated overload omits scoped fs although it is supported at runtime.
-  scopedFs = (requireNativeModule('fs', {
-      scope: workspaceRoot,
-      optional: true,
-      show_permission_dialog: showPermissionDialog,
-      message:
-        'The Blockbench MCP plugin only needs access inside the selected plugin workspace.',
-    }) as ScopedFs | undefined) ?? null;
+  const options = {
+    scope: workspaceRoot,
+    optional: true,
+    show_permission_dialog: showPermissionDialog,
+    message:
+      'The Blockbench MCP plugin only needs access inside the selected plugin workspace.',
+  };
+  scopedFs = requireNativeModule('fs', options) ?? null;
   return Boolean(scopedFs);
 }
 
-function requireWorkspace(): ScopedFs {
+function requireWorkspace(): ScopedFS {
   if (!ensurePluginWorkspaceAccess(true) || !scopedFs) {
     throw new Error(
       getPluginWorkspaceRoot()

@@ -1,7 +1,5 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
-import {getEffectiveCameraState} from '@/lib/util';
+import {getEffectiveCameraState} from '@/src/blockbench/render';
 import {
   ancestorTransformProvenance,
   geometricDescendants,

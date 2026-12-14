@@ -23,11 +23,7 @@ import {
 
 describe('upstream issue regressions', () => {
   test('add_group advertises independent optional vectors and a root default', () => {
-    const parsed = (addGroupParameters as any).parse({name: 'test'}) as {
-      origin: number[];
-      rotation: number[];
-      parent: string;
-    };
+    const parsed = addGroupParameters.parse({name: 'test'});
     expect(parsed.origin).toEqual([0, 0, 0]);
     expect(parsed.rotation).toEqual([0, 0, 0]);
     expect(parsed.parent).toBe('root');
@@ -35,16 +31,13 @@ describe('upstream issue regressions', () => {
       addGroupParameters.shape.rotation,
     );
 
-    const schema = z.toJSONSchema(addGroupParameters as any, {
+    const schema = z.toJSONSchema(addGroupParameters, {
       target: 'draft-7',
       io: 'input',
-    }) as {
-      properties?: Record<string, {type?: string; $ref?: string}>;
-      required?: string[];
-    };
-    expect(schema.properties?.origin.type).toBe('array');
-    expect(schema.properties?.rotation.type).toBe('array');
-    expect(schema.properties?.rotation.$ref).toBeUndefined();
+    });
+    expect(schema).toHaveProperty('properties.origin.type', 'array');
+    expect(schema).toHaveProperty('properties.rotation.type', 'array');
+    expect(schema).not.toHaveProperty('properties.rotation.$ref');
     expect(schema.required).toEqual(['name']);
   });
 
@@ -218,20 +211,18 @@ describe('upstream issue regressions', () => {
   });
 
   test('texture creation preserves source dimensions unless both overrides are explicit', () => {
-    const natural = (createTextureParameters as any).parse({
+    const natural = createTextureParameters.parse({
       name: 'natural.png',
       data: 'D:\\textures\\natural.png',
     });
     expect(natural.width).toBeUndefined();
     expect(natural.height).toBeUndefined();
 
-    expect(
-      (createTextureParameters as any).parse({name: 'blank.png'}),
-    ).toMatchObject({
+    expect(createTextureParameters.parse({name: 'blank.png'})).toMatchObject({
       name: 'blank.png',
     });
     expect(() =>
-      (createTextureParameters as any).parse({
+      createTextureParameters.parse({
         name: 'broken.png',
         data: 'D:\\textures\\natural.png',
         width: 80,
@@ -289,20 +280,20 @@ describe('upstream issue regressions', () => {
     const vectorSchema = z.toJSONSchema(vec3(), {
       target: 'draft-7',
       io: 'input',
-    }) as {
-      items?: unknown;
-      minItems?: number;
-      maxItems?: number;
-    };
+    });
     const pixelSchema = z.toJSONSchema(applyTexturePixelsParameters, {
       target: 'draft-7',
       io: 'input',
-    }) as any;
-    const rgbaItems = pixelSchema.properties.pixels.items.properties.rgba.items;
-
-    expect(Array.isArray(vectorSchema.items)).toBe(false);
+    });
+    expect(vectorSchema).toHaveProperty(
+      'items',
+      expect.objectContaining({type: 'number'}),
+    );
     expect(vectorSchema).toMatchObject({minItems: 3, maxItems: 3});
-    expect(Array.isArray(rgbaItems)).toBe(false);
+    expect(pixelSchema).toHaveProperty(
+      'properties.pixels.items.properties.rgba.items',
+      expect.objectContaining({type: 'integer', minimum: 0, maximum: 255}),
+    );
   });
 
   test('display tools use bounded slots and reject empty transform intents', () => {

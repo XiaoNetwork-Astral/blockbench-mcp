@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
@@ -179,7 +177,7 @@ export const historyTools: ToolDefinition[] = [
   }),
 ];
 
-interface IUndoEntrySummary {
+interface UndoEntrySummary {
   index: number;
   action: string;
   type: string;
@@ -193,7 +191,7 @@ function summarizeHistory(limit: number): {
   total: number;
   can_undo: boolean;
   can_redo: boolean;
-  entries: IUndoEntrySummary[];
+  entries: UndoEntrySummary[];
 } {
   const history = (Undo.history ?? []) as Array<{
     action?: string;
@@ -203,7 +201,7 @@ function summarizeHistory(limit: number): {
   const index = Undo.index ?? 0;
 
   const start = Math.max(0, history.length - limit);
-  const entries: IUndoEntrySummary[] = history
+  const entries: UndoEntrySummary[] = history
     .slice(start)
     .map((entry, offset) => {
       const absoluteIndex = start + offset;

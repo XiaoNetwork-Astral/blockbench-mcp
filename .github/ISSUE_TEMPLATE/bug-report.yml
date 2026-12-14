@@ -60,7 +60,7 @@ body:
     id: plugin-version
     attributes:
       label: MCP Plugin Version
-      placeholder: "2.2.0"
+      placeholder: "2.3.0"
     validations:
       required: true
 
@@ -69,9 +69,9 @@ body:
     attributes:
       label: MCP Client
       description: Which MCP client are you using?
-      placeholder: "Codex, VS Code, MCP Inspector, etc."
+      placeholder: "Client name and version, if applicable"
     validations:
-      required: true
+      required: false
 
   - type: dropdown
     id: os
@@ -88,7 +88,7 @@ body:
     id: logs
     attributes:
       label: Console Logs
-      description: Any relevant console output from Blockbench (Help > Developer > Open Dev Tools)
+      description: Include relevant console output from Blockbench (Help > Developer > Open Dev Tools). Remove tokens and private paths.
       render: shell
     validations:
       required: false

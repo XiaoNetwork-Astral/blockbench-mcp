@@ -1,11 +1,5 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {createResource} from '@/lib/factories';
-import {
-  findByResourceId,
-  makeResourceId,
-  makeResourceUri,
-} from '@/lib/resourceUri';
+import {findByResourceId, makeResourceIds} from '@/lib/resourceUri';
 import {getVisibleProject} from '@/src/blockbench/projects';
 
 function requireVisibleResourceProject(projectUuid: string): ModelProject {
@@ -20,20 +14,20 @@ function requireVisibleResourceProject(projectUuid: string): ModelProject {
   return visible;
 }
 
-// Register projects resource using the factory pattern
 createResource('projects', {
   uriTemplate: 'projects://{id}',
   title: 'Blockbench Projects',
   description:
-    "Returns information about available projects in Blockbench. List URIs use the project's slugified name (e.g. `projects://my-character`) when unique, or `projects://<slug>~<uuid-prefix>` on collision. The read side also accepts the raw UUID or exact name. Use without an ID to list all projects.",
+    "Returns information about available projects in Blockbench. List URIs use the project's slugified name (e.g. `projects://my-character`) when unique, or `projects://<slug>~<uuid-prefix>` on collision (using the full UUID if prefixes collide). The read side also accepts the raw UUID or exact name. Use without an ID to list all projects.",
   async listCallback() {
     const projects = ModelProject.all;
     if (!projects || projects.length === 0) {
       return {resources: []};
     }
+    const resourceIds = makeResourceIds(projects);
     return {
-      resources: projects.map(project => ({
-        uri: makeResourceUri('projects', project, projects),
+      resources: projects.map((project, index) => ({
+        uri: `projects://${resourceIds[index]}`,
         name: project.name || project.uuid,
         description: `${project.format?.name ?? 'Unknown format'} project${project.saved ? '' : ' (unsaved)'}`,
         mimeType: 'application/json',
@@ -55,7 +49,6 @@ createResource('projects', {
       };
     }
 
-    // Helper to extract project info
     const getProjectInfo = (project: ModelProject) => ({
       uuid: project.uuid,
       name: project.name,
@@ -76,7 +69,6 @@ createResource('projects', {
       geometryName: project.geometry_name || null,
     });
 
-    // If ID provided, find specific project
     if (id) {
       const project = findByResourceId(projects, id);
 
@@ -95,7 +87,6 @@ createResource('projects', {
       };
     }
 
-    // Return all projects
     return {
       contents: [
         {
@@ -123,9 +114,10 @@ createResource('nodes', {
       return {resources: []};
     }
     const nodes = Object.values(project.nodes_3d);
+    const resourceIds = makeResourceIds(nodes);
     return {
-      resources: nodes.map(node => ({
-        uri: `nodes://${project.uuid}/${makeResourceId(node, nodes)}`,
+      resources: nodes.map((node, index) => ({
+        uri: `nodes://${project.uuid}/${resourceIds[index]}`,
         name: node.name || node.uuid,
         description: `3D node in current project`,
         mimeType: 'application/json',
@@ -170,19 +162,23 @@ createResource('textures', {
     'Returns textures from the visible Blockbench tab. Texture IDs and names are resolved only inside that project and ambiguity is rejected.',
   async listCallback() {
     const project = getVisibleProject();
-    const textures = project?.textures ?? [];
-    if (textures.length === 0) {
-      return {resources: []};
-    }
+    if (!project) return {resources: []};
+    const textures = project.textures;
+    const resourceIds = makeResourceIds(textures);
     return {
-      resources: textures.map(texture => ({
-        uri: `textures://${project!.uuid}/${makeResourceId(texture, textures)}`,
-        name: texture.name || texture.uuid,
-        mimeType: 'application/json',
-        description: texture.path
-          ? `Texture from ${texture.path}`
-          : 'Embedded texture',
-      })),
+      resources: textures.map((texture, index) => {
+        // A numeric URI addresses a Blockbench texture ID, even when a name is numeric.
+        const slug = resourceIds[index];
+        const id = /^\d+$/.test(slug) ? texture.uuid : slug;
+        return {
+          uri: `textures://${project.uuid}/${id}`,
+          name: texture.name || texture.uuid,
+          mimeType: 'application/json',
+          description: texture.path
+            ? `Texture from ${texture.path}`
+            : 'Embedded texture',
+        };
+      }),
     };
   },
   async readCallback(uri, {project: projectUuid, id}) {
@@ -201,7 +197,6 @@ createResource('textures', {
       };
     }
 
-    // Helper to extract texture info
     const getTextureInfo = (texture: Texture) => ({
       project_uuid: project.uuid,
       uuid: texture.uuid,
@@ -210,7 +205,6 @@ createResource('textures', {
       width: texture.width,
       height: texture.height,
       frameCount: texture.frameCount,
-      // @ts-ignore - ratio property exists at runtime
       ratio: texture.ratio,
       path: texture.path || null,
       folder: texture.folder || null,
@@ -224,7 +218,6 @@ createResource('textures', {
       source: texture.source || null,
     });
 
-    // If ID provided, find specific texture
     if (id) {
       const numericMatches = /^\d+$/.test(id)
         ? textures.filter(texture => String(texture.id) === id)
@@ -252,7 +245,6 @@ createResource('textures', {
       };
     }
 
-    // Return all textures
     return {
       contents: [
         {
@@ -283,9 +275,10 @@ if (Plugins.installed.some((p: {id: string}) => p.id === 'reference_models')) {
       if (referenceModels.length === 0) {
         return {resources: []};
       }
+      const resourceIds = makeResourceIds(referenceModels);
       return {
-        resources: referenceModels.map(model => ({
-          uri: `reference_models://${project!.uuid}/${makeResourceId(model, referenceModels)}`,
+        resources: referenceModels.map((model, index) => ({
+          uri: `reference_models://${project!.uuid}/${resourceIds[index]}`,
           name: model.name || model.uuid,
           description: (model as {path?: string}).path
             ? `Reference model from ${(model as {path?: string}).path}`
@@ -336,7 +329,6 @@ if (Plugins.installed.some((p: {id: string}) => p.id === 'reference_models')) {
         return defaultValue;
       };
 
-      // Helper to extract reference model info
       const getReferenceModelInfo = (model: OutlinerElement) => {
         const refModel = model as OutlinerElement & {
           path?: string;
@@ -356,7 +348,6 @@ if (Plugins.installed.some((p: {id: string}) => p.id === 'reference_models')) {
         };
       };
 
-      // If ID provided, find specific reference model
       if (id) {
         const model = findByResourceId(referenceModels, id);
 
@@ -375,7 +366,6 @@ if (Plugins.installed.some((p: {id: string}) => p.id === 'reference_models')) {
         };
       }
 
-      // Return all reference models
       return {
         contents: [
           {

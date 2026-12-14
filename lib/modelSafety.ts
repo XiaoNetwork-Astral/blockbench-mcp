@@ -203,7 +203,7 @@ export function rollbackCreatedOutlinerEdit(
   roots: readonly OutlinerNode[],
 ): void {
   try {
-    (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
+    Undo.cancelEdit(true);
   } finally {
     for (const root of [...roots].reverse()) {
       try {

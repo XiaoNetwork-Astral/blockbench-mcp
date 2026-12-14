@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {findElementOrThrow} from '@/lib/util';
 import {

@@ -1,13 +1,8 @@
 import {afterEach, describe, expect, test} from 'bun:test';
 import {serverControlsSetup, serverControlsTeardown} from '@/ui/serverControls';
+import {createHostMocks} from './helpers/host';
 
-const originalGlobals = new Map<string, unknown>();
-
-function replaceGlobal(name: string, value: unknown): void {
-  if (!originalGlobals.has(name))
-    originalGlobals.set(name, (globalThis as any)[name]);
-  (globalThis as any)[name] = value;
-}
+const {setGlobal, restore} = createHostMocks();
 
 class FakeAction {
   deleted = false;
@@ -45,11 +40,7 @@ class FakeDialog {
 
 afterEach(() => {
   serverControlsTeardown();
-  for (const [name, value] of originalGlobals) {
-    if (value === undefined) delete (globalThis as any)[name];
-    else (globalThis as any)[name] = value;
-  }
-  originalGlobals.clear();
+  restore();
 });
 
 describe('Blockbench Tools menu server controls', () => {
@@ -59,8 +50,8 @@ describe('Blockbench Tools menu server controls', () => {
     let starts = 0;
     let stops = 0;
 
-    replaceGlobal('Action', FakeAction);
-    replaceGlobal(
+    setGlobal('Action', FakeAction);
+    setGlobal(
       'Dialog',
       class extends FakeDialog {
         constructor(options: Record<string, unknown>) {
@@ -69,7 +60,7 @@ describe('Blockbench Tools menu server controls', () => {
         }
       },
     );
-    replaceGlobal('MenuBar', {
+    setGlobal('MenuBar', {
       menus: {
         tools: {
           addAction(action: FakeAction) {
@@ -78,10 +69,10 @@ describe('Blockbench Tools menu server controls', () => {
         },
       },
     });
-    replaceGlobal('tl', (key: string) =>
+    setGlobal('tl', (key: string) =>
       key === 'mcp.server_controls.authentication_disabled' ? 'Disabled' : key,
     );
-    replaceGlobal('Blockbench', {
+    setGlobal('Blockbench', {
       showQuickMessage() {},
       showMessageBox() {},
     });

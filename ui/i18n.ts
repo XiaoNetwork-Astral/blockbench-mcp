@@ -1,6 +1,6 @@
 const en: Record<string, string> = {
   // Audit panel
-  "mcp.audit.panel_name": "MCP Operation History",
+  'mcp.audit.panel_name': 'MCP Operation History',
   'mcp.audit.show_panel': 'Blockbench MCP: Show Operation History',
   'mcp.audit.show_panel_description': 'View and restore MCP operation history',
   'mcp.audit.open_project_title': 'Open a project first',
@@ -12,7 +12,7 @@ const en: Record<string, string> = {
   'mcp.audit.hide': 'Hide panel',
   'mcp.audit.model': 'Model',
   'mcp.audit.current_model': 'Current model',
-  "mcp.audit.current_model_named": "%0 (Current model)",
+  'mcp.audit.current_model_named': '%0 (Current model)',
   'mcp.audit.all_models_search': 'All models (search only)',
   'mcp.audit.all_models_readonly': 'Choose one model before restoring history.',
   'mcp.audit.untitled': 'Untitled',
@@ -28,8 +28,8 @@ const en: Record<string, string> = {
   'mcp.audit.running': 'running',
   'mcp.audit.started': 'Started',
   'mcp.audit.details_unavailable': 'Details are no longer available.',
-  "mcp.audit.restore_before": "Undo to here",
-  "mcp.audit.restore_after": "Redo to here",
+  'mcp.audit.restore_before': 'Undo to here',
+  'mcp.audit.restore_after': 'Redo to here',
   'mcp.audit.restore_before_help': 'Restore the state before this operation',
   'mcp.audit.restore_after_help': 'Restore the state after this operation',
   'mcp.audit.show_raw_data': 'Show raw data',

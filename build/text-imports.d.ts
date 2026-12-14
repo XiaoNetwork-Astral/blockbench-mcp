@@ -1,7 +1,8 @@
-/**
- * Type declarations for importing text files as strings
- * These are processed by the text-file-loader plugin in build.ts
- */
+// Bun bundles Markdown prompts as text. The build plugin handles UI assets.
+declare module '*.md' {
+  const content: string;
+  export default content;
+}
 
 declare module '*.html' {
   const content: string;

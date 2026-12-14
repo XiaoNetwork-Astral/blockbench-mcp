@@ -1,9 +1,7 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL} from '@/lib/constants';
-import {captureScreenshot} from '@/lib/util';
+import {captureScreenshot} from '@/src/blockbench/render';
 import {displaySlotEnum, vec3} from '@/lib/zodObjects';
 
 export const getDisplayTransformParameters = z.object({

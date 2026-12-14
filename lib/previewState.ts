@@ -1,6 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
-
 export interface McpPreviewVisibilityState {
   hiddenBoneIds: string[];
   shownBoneIds: string[];

@@ -1,30 +1,18 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
-
 import {createResource} from '@/lib/factories';
-
-// ============================================================================
-// Types for Validator (not fully typed in blockbench-types)
-// ============================================================================
 
 interface ValidatorButton {
   name: string;
-  icon: string;
-  color?: string;
-  click: (event?: Event) => void;
 }
 
 interface ValidatorProblem {
   message: string;
   buttons?: ValidatorButton[];
-  error?: boolean;
 }
 
 interface ValidatorCheckInstance {
   id: string;
   type?: string;
   update_triggers: string[];
-  condition?: unknown;
   errors: ValidatorProblem[];
   warnings: ValidatorProblem[];
   plugin?: string;
@@ -35,34 +23,21 @@ interface ValidatorSingleton {
   warnings: ValidatorProblem[];
   errors: ValidatorProblem[];
   triggers: string[];
-  validate: (trigger?: string) => void;
 }
 
-// Access the global Validator
 declare const Validator: ValidatorSingleton;
 
-// ============================================================================
-// Helper Functions
-// ============================================================================
+interface ElementReference {
+  type: string;
+  name: string;
+  uuid: string;
+}
 
-/**
- * Extract element references from a problem's buttons
- * Looks for common patterns like "Select Cube", "Select Texture", etc.
- */
-function extractElementRefs(problem: ValidatorProblem): {
-  type?: string;
-  name?: string;
-  uuid?: string;
-}[] {
-  const refs: {type?: string; name?: string; uuid?: string}[] = [];
+/** Blockbench reports display names. Preserve every match when names collide. */
+function extractElementRefs(problem: ValidatorProblem): ElementReference[] {
+  const refs: ElementReference[] = [];
 
   if (!problem.buttons) return refs;
-
-  // Try to find referenced elements by parsing the message
-  // Common patterns in validator messages:
-  // - 'The cube "name"' or 'cube "${cube.name}"'
-  // - 'Texture "name"'
-  // - 'on "${animator.name}"'
 
   const cubeMatch = problem.message.match(/cube\s+"([^"]+)"/i);
   if (cubeMatch) {
@@ -88,11 +63,8 @@ function extractElementRefs(problem: ValidatorProblem): {
   const animationMatch = problem.message.match(/in\s+"([^"]+)"/i);
   if (animationMatch) {
     const animName = animationMatch[1];
-    // @ts-ignore - Animation.all exists at runtime
-    const animations = Animation.all?.filter(
-        (a: {name: string; uuid: string}) => a.name === animName,
-      ) ?? [];
-    for (const animation of animations) {
+    for (const animation of Animator.animations) {
+      if (animation.name !== animName) continue;
       refs.push({
         type: 'animation',
         name: animation.name,
@@ -114,9 +86,6 @@ function extractElementRefs(problem: ValidatorProblem): {
   return refs;
 }
 
-/**
- * Serialize a validator problem with element references
- */
 function serializeProblem(problem: ValidatorProblem, isError: boolean) {
   const elementRefs = extractElementRefs(problem);
 
@@ -129,9 +98,6 @@ function serializeProblem(problem: ValidatorProblem, isError: boolean) {
   };
 }
 
-/**
- * Serialize a validator check definition
- */
 function serializeCheck(check: ValidatorCheckInstance) {
   return {
     id: check.id,
@@ -143,14 +109,7 @@ function serializeCheck(check: ValidatorCheckInstance) {
   };
 }
 
-// ============================================================================
-// Resource Registration
-// ============================================================================
-
 export function registerValidatorResources() {
-  // ---------------------------------------------------------------------------
-  // Validator Status (Combined Summary)
-  // ---------------------------------------------------------------------------
   createResource('validator-status', {
     uriTemplate: 'validator://status',
     title: 'Validator Status',
@@ -202,9 +161,6 @@ export function registerValidatorResources() {
     },
   });
 
-  // ---------------------------------------------------------------------------
-  // Validator Checks (Check Definitions)
-  // ---------------------------------------------------------------------------
   createResource('validator-checks', {
     uriTemplate: 'validator://checks/{id}',
     title: 'Validator Checks',
@@ -225,7 +181,6 @@ export function registerValidatorResources() {
       };
     },
     async readCallback(uri, {id}) {
-      // If no ID, return all checks
       if (!id) {
         return {
           contents: [
@@ -246,7 +201,6 @@ export function registerValidatorResources() {
         };
       }
 
-      // Find specific check
       const checkMatches = Validator.checks.filter(
         candidate => candidate.id === id,
       );
@@ -280,44 +234,46 @@ export function registerValidatorResources() {
     },
   });
 
-  // ---------------------------------------------------------------------------
-  // Validator Warnings
-  // ---------------------------------------------------------------------------
-  createResource('validator-warnings', {
-    uriTemplate: 'validator://warnings',
-    title: 'Validator Warnings',
-    description:
-      'Returns all current validation warnings with element references where available.',
+  registerProblems('warnings');
+  registerProblems('errors');
+}
+
+function registerProblems(kind: 'warnings' | 'errors') {
+  const isError = kind === 'errors';
+  const title = isError ? 'Errors' : 'Warnings';
+  const uriTemplate = `validator://${kind}`;
+  createResource(`validator-${kind}`, {
+    uriTemplate,
+    title: `Validator ${title}`,
+    description: `Returns all current validation ${kind} with element references where available.`,
     async listCallback() {
+      const count = Validator[kind].length;
       return {
         resources: [
           {
-            uri: 'validator://warnings',
-            name: 'Validation Warnings',
-            description:
-              Validator.warnings.length === 0
-                ? 'No warnings'
-                : `${Validator.warnings.length} warning(s)`,
+            uri: uriTemplate,
+            name: `Validation ${title}`,
+            description: count
+              ? `${count} ${isError ? 'error' : 'warning'}(s)`
+              : `No ${kind}`,
             mimeType: 'application/json',
           },
         ],
       };
     },
     async readCallback(uri) {
-      const warnings = Validator.warnings.map(w => serializeProblem(w, false));
-
-      // Group warnings by affected element type
-      const byElement: Record<string, typeof warnings> = {};
-      const unlinked: typeof warnings = [];
-
-      for (const warning of warnings) {
-        if (warning.elementRefs.length > 0) {
-          const type = warning.elementRefs[0].type ?? 'unknown';
-          if (!byElement[type]) byElement[type] = [];
-          byElement[type].push(warning);
-        } else {
-          unlinked.push(warning);
+      const problems = Validator[kind].map(problem =>
+        serializeProblem(problem, isError),
+      );
+      const byElementType: Record<string, typeof problems> = {};
+      const unlinked: typeof problems = [];
+      for (const problem of problems) {
+        const ref = problem.elementRefs[0];
+        if (!ref) {
+          unlinked.push(problem);
+          continue;
         }
+        (byElementType[ref.type] ??= []).push(problem);
       }
 
       return {
@@ -326,71 +282,10 @@ export function registerValidatorResources() {
             uri: uri.href,
             text: JSON.stringify(
               {
-                count: warnings.length,
-                warnings,
-                byElementType: byElement,
-                unlinkedWarnings: unlinked,
-              },
-              null,
-              2,
-            ),
-            mimeType: 'application/json',
-          },
-        ],
-      };
-    },
-  });
-
-  // ---------------------------------------------------------------------------
-  // Validator Errors
-  // ---------------------------------------------------------------------------
-  createResource('validator-errors', {
-    uriTemplate: 'validator://errors',
-    title: 'Validator Errors',
-    description:
-      'Returns all current validation errors with element references where available.',
-    async listCallback() {
-      return {
-        resources: [
-          {
-            uri: 'validator://errors',
-            name: 'Validation Errors',
-            description:
-              Validator.errors.length === 0
-                ? 'No errors'
-                : `${Validator.errors.length} error(s)`,
-            mimeType: 'application/json',
-          },
-        ],
-      };
-    },
-    async readCallback(uri) {
-      const errors = Validator.errors.map(e => serializeProblem(e, true));
-
-      // Group errors by affected element type
-      const byElement: Record<string, typeof errors> = {};
-      const unlinked: typeof errors = [];
-
-      for (const error of errors) {
-        if (error.elementRefs.length > 0) {
-          const type = error.elementRefs[0].type ?? 'unknown';
-          if (!byElement[type]) byElement[type] = [];
-          byElement[type].push(error);
-        } else {
-          unlinked.push(error);
-        }
-      }
-
-      return {
-        contents: [
-          {
-            uri: uri.href,
-            text: JSON.stringify(
-              {
-                count: errors.length,
-                errors,
-                byElementType: byElement,
-                unlinkedErrors: unlinked,
+                count: problems.length,
+                [kind]: problems,
+                byElementType,
+                [`unlinked${title}`]: unlinked,
               },
               null,
               2,

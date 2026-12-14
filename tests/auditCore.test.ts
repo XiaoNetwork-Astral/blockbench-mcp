@@ -31,6 +31,57 @@ describe('audit sanitization', () => {
     expect(text).toContain('circular reference');
     expect(text.length).toBeLessThanOrEqual(140);
   });
+
+  test('filters named credentials in objects, URLs, and serialized text', () => {
+    const value = stringifyAuditValue({
+      private_key: 'synthetic-key',
+      warning: new Error(
+        'client_secret=synthetic-client private_key=synthetic-private',
+      ),
+      url: 'https://example.test/?client_secret=synthetic-url&mode=model',
+      json: '{"refresh_token":"synthetic-refresh","name":"example"}',
+    });
+    expect(value).not.toContain('synthetic-');
+    expect(value).toContain('&mode=model');
+    expect(value).toContain('example');
+  });
+
+  test('redacts credentials in text, error fields, and serialization failures', () => {
+    const value = sanitizeForAudit(
+      'Request failed https://example.test/?token=synthetic-token&access_token=synthetic-access&api_key=synthetic-key&password=synthetic-password; Bearer synthetic-bearer',
+    ) as string;
+    expect(value).not.toContain('synthetic-');
+    expect(value).toContain('[redacted]');
+
+    const keyedText = sanitizeForAudit(
+      'token=synthetic-token access_token: synthetic-access api_key=synthetic-key password: synthetic-password',
+    ) as string;
+    expect(keyedText).not.toContain('synthetic-');
+
+    const error = new Error('Request failed with Bearer synthetic-error-token');
+    error.stack = 'Error: api_key=synthetic-stack-key';
+    const sanitizedError = sanitizeForAudit(error) as {
+      message: string;
+      stack: string;
+    };
+    expect(sanitizedError.message).not.toContain('synthetic-');
+    expect(sanitizedError.stack).not.toContain('synthetic-');
+
+    const unserializable = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error('Serialization failed: password=synthetic-fallback');
+        },
+      },
+    );
+    const fallback = stringifyAuditValue(unserializable);
+    expect(fallback).not.toContain('synthetic-');
+    expect(fallback).toContain('[redacted]');
+    expect(sanitizeForAudit('The token is invalid.') as string).toBe(
+      'The token is invalid.',
+    );
+  });
 });
 
 describe('per-model Undo travel validation', () => {

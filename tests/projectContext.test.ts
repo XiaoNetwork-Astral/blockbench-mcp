@@ -12,35 +12,15 @@ import {
   setupProjectProtection,
   teardownProjectProtection,
 } from '@/lib/projectProtection';
+import {createHostMocks} from './helpers/host';
 
-const originalGlobals = new Map<string, unknown>();
-const keys = [
-  'ModelProject',
-  'Project',
-  'Blockbench',
-  'BarItems',
-  'Preview',
-  'OutlinerElement',
-  'Group',
-  'Transformer',
-  'Toolbox',
-  'Modes',
-  'tl',
-  'Outliner',
-  'OutlinerNode',
-  'Canvas',
-  'Animation',
-  'AnimationController',
-  'Timeline',
-  'UVEditor',
-  'updateSelection',
-  'updateNslideValues',
-  'localStorage',
-  'document',
-  'Prop',
-];
+const {setGlobal, restore} = createHostMocks();
 
-function project(uuid: string, selected = false) {
+function project(
+  uuid: string,
+  selected = false,
+  contents: {elements?: unknown[]; groups?: unknown[]} = {},
+) {
   return {
     uuid,
     name: uuid,
@@ -49,8 +29,8 @@ function project(uuid: string, selected = false) {
     save_path: '',
     export_path: '',
     format: {id: 'free'},
-    elements: [],
-    groups: [],
+    elements: contents.elements ?? [],
+    groups: contents.groups ?? [],
     textures: [],
     animations: [],
     animation_controllers: [],
@@ -63,18 +43,12 @@ function project(uuid: string, selected = false) {
 }
 
 beforeEach(() => {
-  for (const key of keys) originalGlobals.set(key, (globalThis as any)[key]);
   clearAllValidationSnapshots();
 });
 
 afterEach(() => {
   clearAllValidationSnapshots();
-  for (const key of keys) {
-    const value = originalGlobals.get(key);
-    if (value === undefined) delete (globalThis as any)[key];
-    else (globalThis as any)[key] = value;
-  }
-  originalGlobals.clear();
+  restore();
 });
 
 describe('visible project context', () => {
@@ -82,7 +56,7 @@ describe('visible project context', () => {
     const first = project('first');
     const second = project('second');
     first.name = second.name = 'duplicate';
-    (globalThis as any).ModelProject = {all: [first, second]};
+    setGlobal('ModelProject', {all: [first, second]});
 
     expect(resolveOpenProject('first')).toBe(first);
     expect(() => resolveOpenProject('duplicate')).toThrow(/ambiguous/i);
@@ -91,14 +65,14 @@ describe('visible project context', () => {
   test('uses the visible tab', () => {
     const visible = project('visible', true);
     const other = project('other');
-    (globalThis as any).ModelProject = {all: [visible, other]};
-    (globalThis as any).Blockbench = {
+    setGlobal('ModelProject', {all: [visible, other]});
+    setGlobal('Blockbench', {
       Project: visible,
       Format: visible.format,
-    };
+    });
 
     expect(getVisibleProject()).toBe(visible);
-    expect((globalThis as any).Blockbench.Project).toBe(visible);
+    expect(Blockbench.Project).toBe(visible);
   });
 });
 
@@ -126,17 +100,18 @@ describe('project read-only lock', () => {
 
   test('locks user editing and MCP editing while restoring pre-existing node locks', () => {
     const values = new Map<string, string>();
-    (globalThis as any).localStorage = {
+    setGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
-    };
+    });
     const unlocked = {locked: false};
     const alreadyLocked = {locked: true};
-    const target = project('read-only');
-    (target as any).elements = [unlocked];
-    (target as any).groups = [alreadyLocked];
-    (globalThis as any).ModelProject = {all: [target]};
-    (globalThis as any).Project = 0;
+    const target = project('read-only', false, {
+      elements: [unlocked],
+      groups: [alreadyLocked],
+    });
+    setGlobal('ModelProject', {all: [target]});
+    setGlobal('Project', 0);
 
     setProjectReadOnly(target, true);
     refreshProjectProtection(target);
@@ -152,10 +127,10 @@ describe('project read-only lock', () => {
 
   test('keeps protected selections visible without attaching the transformer', () => {
     const values = new Map<string, string>();
-    (globalThis as any).localStorage = {
+    setGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
-    };
+    });
     let lockedDuringClick = true;
     let revealCount = 0;
     class FakeElement {
@@ -183,7 +158,7 @@ describe('project read-only lock', () => {
       select() {
         if (this.locked) return this;
         this.selected = true;
-        (globalThis as any).updateSelection();
+        updateSelection();
         return this;
       }
 
@@ -200,9 +175,10 @@ describe('project read-only lock', () => {
     }
     const element = new FakeElement();
     const group = new FakeGroup();
-    const target = project('selectable-read-only', true);
-    (target as any).elements = [element];
-    (target as any).groups = [group];
+    const target = project('selectable-read-only', true, {
+      elements: [element],
+      groups: [group],
+    });
     const transformer = {
       attached: false,
       attach() {
@@ -220,29 +196,30 @@ describe('project read-only lock', () => {
         if (element.locked) return false;
         element.selected = true;
         this.selection.click_target = {element};
-        (globalThis as any).updateSelection();
+        updateSelection();
         return true;
       }
     }
 
     const listeners = new Map<string, Set<(data: any) => void>>();
-    (globalThis as any).Project = target;
-    (globalThis as any).ModelProject = {all: [target]};
-    (globalThis as any).BarItems = {};
-    (globalThis as any).Preview = FakePreview;
-    (globalThis as any).OutlinerElement = FakeElement;
-    (globalThis as any).Group = FakeGroup;
-    (globalThis as any).Transformer = transformer;
-    (globalThis as any).Toolbox = {
+    setGlobal('Project', target);
+    setGlobal('ModelProject', {all: [target]});
+    setGlobal('BarItems', {});
+    setGlobal('Preview', FakePreview);
+    setGlobal('OutlinerElement', FakeElement);
+    setGlobal('Group', FakeGroup);
+    setGlobal('Transformer', transformer);
+    const toolbox = {
       selected: {id: 'move_tool', selectElements: true, paintTool: false},
     };
-    (globalThis as any).Modes = {selected: {selectElements: true}};
-    (globalThis as any).updateSelection = () => {
+    setGlobal('Toolbox', toolbox);
+    setGlobal('Modes', {selected: {selectElements: true}});
+    setGlobal('updateSelection', () => {
       if (element.locked) element.selected = false;
       if (group.locked) group.selected = false;
       if (element.selected || group.selected) transformer.attach();
-    };
-    (globalThis as any).Blockbench = {
+    });
+    setGlobal('Blockbench', {
       on(event: string, callback: (data: any) => void) {
         const callbacks = listeners.get(event) ?? new Set();
         callbacks.add(callback);
@@ -251,7 +228,7 @@ describe('project read-only lock', () => {
       removeListener(event: string, callback: (data: any) => void) {
         listeners.get(event)?.delete(callback);
       },
-    };
+    });
 
     setProjectReadOnly(target, true);
     setupProjectProtection();
@@ -264,14 +241,14 @@ describe('project read-only lock', () => {
       expect(revealCount).toBe(1);
       expect(transformer.attached).toBe(false);
 
-      (globalThis as any).Toolbox.selected.paintTool = true;
+      toolbox.selected.paintTool = true;
       element.selected = false;
       preview.click({type: 'pointerdown', button: 0});
       expect(lockedDuringClick).toBe(true);
       expect(element.locked).toBe(true);
       expect(element.selected).toBe(false);
 
-      (globalThis as any).Toolbox.selected.paintTool = false;
+      toolbox.selected.paintTool = false;
       element.clickSelect();
       expect(element.selected).toBe(true);
       expect(element.locked).toBe(true);
@@ -288,10 +265,10 @@ describe('project read-only lock', () => {
 
   test('blocks every native project save action while protected', () => {
     const values = new Map<string, string>();
-    (globalThis as any).localStorage = {
+    setGlobal('localStorage', {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
-    };
+    });
     const target = project('protected-save', true);
     const messages: string[] = [];
     const blockbenchListeners = new Map<string, Set<(data: any) => void>>();
@@ -318,30 +295,39 @@ describe('project read-only lock', () => {
       save_project_incremental: new FakeAction(),
       export_over: new FakeAction(),
     };
-    (globalThis as any).Project = target;
-    (globalThis as any).ModelProject = {all: [target]};
-    (globalThis as any).BarItems = actions;
-    (globalThis as any).Preview = class {
-      click() {
-        return false;
-      }
-    };
-    (globalThis as any).OutlinerElement = class {
-      clickSelect() {}
-    };
-    (globalThis as any).Group = class {
-      select() {}
+    setGlobal('Project', target);
+    setGlobal('ModelProject', {all: [target]});
+    setGlobal('BarItems', actions);
+    setGlobal(
+      'Preview',
+      class {
+        click() {
+          return false;
+        }
+      },
+    );
+    setGlobal(
+      'OutlinerElement',
+      class {
+        clickSelect() {}
+      },
+    );
+    setGlobal(
+      'Group',
+      class {
+        select() {}
 
-      clickSelect() {}
+        clickSelect() {}
 
-      multiSelect() {}
-    };
-    (globalThis as any).Transformer = {
+        multiSelect() {}
+      },
+    );
+    setGlobal('Transformer', {
       attach() {},
       detach() {},
-    };
-    (globalThis as any).tl = (key: string) => key;
-    (globalThis as any).Blockbench = {
+    });
+    setGlobal('tl', (key: string) => key);
+    setGlobal('Blockbench', {
       on(event: string, callback: (data: any) => void) {
         const callbacks = blockbenchListeners.get(event) ?? new Set();
         callbacks.add(callback);
@@ -353,7 +339,7 @@ describe('project read-only lock', () => {
       showQuickMessage(message: string) {
         messages.push(message);
       },
-    };
+    });
 
     setProjectReadOnly(target, true);
     setupProjectProtection();

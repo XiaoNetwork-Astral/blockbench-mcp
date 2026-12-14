@@ -1,31 +1,13 @@
-import {afterEach, beforeEach, describe, expect, test} from 'bun:test';
+import {afterEach, describe, expect, test} from 'bun:test';
 import * as THREE from 'three';
-import {withTemporaryAnimationPose} from '@/lib/util';
+import {withTemporaryAnimationPose} from '@/src/blockbench/render';
+import {createHostMocks} from './helpers/host';
 
-const runtime = globalThis as unknown as Record<string, any>;
-const previousGlobals: Record<string, unknown> = {};
-
-beforeEach(() => {
-  for (const key of [
-    'THREE',
-    'Blockbench',
-    'Animation',
-    'Timeline',
-    'Animator',
-  ]) {
-    previousGlobals[key] = runtime[key];
-  }
-  runtime.THREE = THREE;
-});
-
-afterEach(() => {
-  for (const key of Object.keys(previousGlobals)) {
-    if (previousGlobals[key] === undefined) delete runtime[key];
-    else runtime[key] = previousGlobals[key];
-  }
-});
+const {setGlobal, restore} = createHostMocks();
+afterEach(restore);
 
 function fixture() {
+  setGlobal('THREE', THREE);
   const root = new THREE.Object3D();
   const child = new THREE.Object3D();
   child.position.set(1, 2, 3);
@@ -39,15 +21,15 @@ function fixture() {
     animations: [previousAnimation, sampledAnimation],
   } as unknown as ModelProject;
 
-  runtime.Blockbench = {Project: project};
-  runtime.Animation = {selected: previousAnimation};
-  runtime.Timeline = {
+  const blockbench = {Project: project};
+  const animationHost = {selected: previousAnimation};
+  const timeline = {
     time: 4,
     setTime(value: number) {
       this.time = value;
     },
   };
-  runtime.Animator = {
+  const animator = {
     showDefaultPose() {
       child.position.set(0, 0, 0);
     },
@@ -58,14 +40,25 @@ function fixture() {
       sampledAnimation.selected = true;
     },
   };
-  return {child, previousAnimation, sampledAnimation, project};
+  setGlobal('Blockbench', blockbench);
+  setGlobal('Animation', animationHost);
+  setGlobal('Timeline', timeline);
+  setGlobal('Animator', animator);
+  return {
+    child,
+    previousAnimation,
+    sampledAnimation,
+    project,
+    animationHost,
+    timeline,
+  };
 }
 
 function expectRestored(f: ReturnType<typeof fixture>): void {
   expect(f.child.position.toArray()).toEqual([1, 2, 3]);
   expect(f.child.visible).toBe(true);
-  expect(runtime.Animation.selected).toBe(f.previousAnimation);
-  expect(runtime.Timeline.time).toBe(4);
+  expect(f.animationHost.selected).toBe(f.previousAnimation);
+  expect(f.timeline.time).toBe(4);
   expect([f.previousAnimation.selected, f.sampledAnimation.selected]).toEqual([
     true,
     false,
@@ -82,8 +75,8 @@ describe('temporary animation sampling', () => {
       () => ({
         position: f.child.position.toArray(),
         visible: f.child.visible,
-        selected: runtime.Animation.selected,
-        time: runtime.Timeline.time,
+        selected: f.animationHost.selected,
+        time: f.timeline.time,
       }),
     );
 

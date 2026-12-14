@@ -1,26 +1,15 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {VERSION} from '@/lib/constants';
 import {McpServer} from '@modelcontextprotocol/server';
 
 const MCP_INSTRUCTIONS =
-  'Each project-scoped tool acts on the Blockbench tab visible when that call begins. ' +
-  'Use list_projects to inspect open tabs and select_project when a different tab should become visible. ' +
-  'Tools take operation-specific inputs directly; there is no command wrapper or connection-owned project. ' +
-  'Work incrementally and preserve existing content unless the user explicitly authorizes a ' +
-  'replacement or deletion. New Outliner nodes default to root and duplicates stay beside the original; ' +
-  'name a parent when building hierarchy and always name the destination when reparenting. Build ' +
-  'a semantic group hierarchy before adding geometry, and validate each coherent stage from ' +
-  'front, side, top, and perspective views. Use inspect_spatial_relationships for important ' +
-  'contacts. If hierarchy or depth remains ' +
-  'ambiguous after those checks, stop before further ' +
-  'mutation and ask the user to inspect the model and state the intended structure or position. ' +
-  'Do not use import_bedrock_geometry as a shortcut unless the user explicitly asks to import existing ' +
-  'geometry. Use optional YSM tools when the current model actually uses YSM extension files.';
+  'Project-scoped tools operate on the Blockbench tab visible when each call begins. ' +
+  'list_projects reports open tabs; select_project selects a tab by exact UUID, exact save path, or unique exact name. ' +
+  'Each tool accepts its operation-specific inputs directly. ' +
+  'Creating groups and geometry defaults to the Outliner root unless a parent is supplied; duplication defaults to the original parent; ' +
+  'reparent_element requires an explicit destination. ' +
+  'Read-only projects allow inspection and navigation but block model edits. ' +
+  'Hytale tools appear when the Hytale plugin is enabled. YSM tools are listed even before a workspace is configured.';
 
-/**
- * Creates a new MCP server instance using the official SDK
- */
 export function createServer() {
   return new McpServer(
     {

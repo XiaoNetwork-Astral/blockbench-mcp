@@ -1,13 +1,12 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL} from '@/lib/constants';
-import {getAndActivateTexture, setBarItemValue} from '@/lib/util';
 import {
-  editTextureWithUndo,
-  prepareTextureForMutation,
-} from '@/lib/textureSafety';
+  getAndActivateTexture,
+  resolveTexture,
+  setBarItemValue,
+} from '@/lib/util';
+import {editTextureWithUndo} from '@/lib/textureSafety';
 import {getDeterministicShapeGeometry} from '@/lib/toolFixes';
 import {
   colorMatchMask,
@@ -26,7 +25,6 @@ import {
   brushSoftnessSchema,
   brushShapeEnum,
   blendModeEnum,
-  layerBlendModeEnum,
   fillModeEnum,
   drawShapeEnum,
   copyBrushModeEnum,
@@ -50,12 +48,14 @@ import {
   setBlockbenchSetting,
   getRuntimeStateMemory,
   type BrushPreset,
-  runUndoSelection,
-  selectedMask,
-  writeSelectedMask,
-  runUndoEdit,
-  type LayerUndoAspects,
 } from '@/src/blockbench/painting';
+
+import {editTextureSelection} from '@/src/blockbench/textureSelection';
+import {
+  manageTextureLayer,
+  textureLayerManagementParameters,
+} from '@/src/blockbench/textureLayers';
+export {textureLayerManagementParameters} from '@/src/blockbench/textureLayers';
 
 export const paintFillToolParameters = z.object({
   texture_id: textureIdOptionalSchema,
@@ -335,37 +335,6 @@ export const textureSelectionParameters = z.object({
     .optional()
     .default('create')
     .describe('Selection mode.'),
-});
-
-export const textureLayerManagementParameters = z.object({
-  action: z
-    .enum([
-      'create_layer',
-      'delete_layer',
-      'duplicate_layer',
-      'merge_down',
-      'set_opacity',
-      'set_blend_mode',
-      'move_layer',
-      'rename_layer',
-      'flatten_layers',
-    ])
-    .describe('Layer management action.'),
-  texture_id: textureIdOptionalSchema,
-  layer_name: z.string().optional().describe('Name of the layer.'),
-  opacity: z
-    .number()
-    .min(0)
-    .max(100)
-    .optional()
-    .describe('Layer opacity percentage.'),
-  blend_mode: layerBlendModeEnum.optional().describe('Layer blend mode.'),
-  target_index: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe('Target position for moving layers.'),
 });
 
 export const paintTools: ToolDefinition[] = [
@@ -648,7 +617,8 @@ export const paintTools: ToolDefinition[] = [
       'Picks colors from textures and sets them as the active color.',
     annotations: {
       title: 'Color Picker Tool',
-      readOnlyHint: true,
+      readOnlyHint: false,
+      destructiveHint: false,
     },
     writableProject: false,
     parameters: colorPickerToolParameters,
@@ -1118,86 +1088,47 @@ export const paintTools: ToolDefinition[] = [
     parameters: textureSelectionParameters,
     status: STATUS_EXPERIMENTAL,
     async execute({action, texture_id, coordinates, radius, mode}) {
-      const texture = getAndActivateTexture(texture_id);
-      const selection = texture.selection;
-      runUndoSelection('Texture selection', () => {
-        selection.changeSize(texture.width, texture.height);
-        const current = selectedMask(selection);
-        let next = current;
+      const texture = resolveTexture(texture_id);
+      const {width, height} = texture;
+      editTextureSelection(texture, current => {
         switch (action) {
           case 'select_rectangle':
+          case 'select_ellipse': {
             if (!coordinates) {
-              throw new Error('Rectangle selection requires coordinates.');
+              const shape =
+                action === 'select_rectangle' ? 'Rectangle' : 'Ellipse';
+              throw new Error(`${shape} selection requires coordinates.`);
             }
-            next = combineSelectionMasks(
+            const {x1, y1, x2, y2} = coordinates;
+            const draw =
+              action === 'select_rectangle'
+                ? rectangleSelectionMask
+                : ellipseSelectionMask;
+            return combineSelectionMasks(
               current,
-              rectangleSelectionMask(
-                texture.width,
-                texture.height,
-                coordinates.x1,
-                coordinates.y1,
-                coordinates.x2,
-                coordinates.y2,
-              ),
+              draw(width, height, x1, y1, x2, y2),
               mode,
             );
-            break;
-          case 'select_ellipse':
-            if (!coordinates) {
-              throw new Error('Ellipse selection requires coordinates.');
-            }
-            next = combineSelectionMasks(
-              current,
-              ellipseSelectionMask(
-                texture.width,
-                texture.height,
-                coordinates.x1,
-                coordinates.y1,
-                coordinates.x2,
-                coordinates.y2,
-              ),
-              mode,
-            );
-            break;
+          }
           case 'select_all':
-            next = new Uint8Array(texture.width * texture.height).fill(1);
-            break;
+            return new Uint8Array(width * height).fill(1);
           case 'clear_selection':
-            next = new Uint8Array(texture.width * texture.height);
-            break;
+            return new Uint8Array(width * height);
           case 'invert_selection':
-            next = invertSelectionMask(current);
-            break;
+            return invertSelectionMask(current);
           case 'expand_selection':
+          case 'contract_selection': {
+            const expand = action === 'expand_selection';
             if (radius === undefined) {
-              throw new Error('Expand selection requires a radius.');
+              throw new Error(
+                `${expand ? 'Expand' : 'Contract'} selection requires a radius.`,
+              );
             }
-            next = resizeSelectionMask(
-              current,
-              texture.width,
-              texture.height,
-              radius,
-              true,
-            );
-            break;
-          case 'contract_selection':
-            if (radius === undefined) {
-              throw new Error('Contract selection requires a radius.');
-            }
-            next = resizeSelectionMask(
-              current,
-              texture.width,
-              texture.height,
-              radius,
-              false,
-            );
-            break;
+            return resizeSelectionMask(current, width, height, radius, expand);
+          }
         }
-        writeSelectedMask(selection, next);
       });
-      UVEditor.updateSelectionOutline();
-      UVEditor.vue.updateTexture();
-      return 'Applied ' + action + ' to texture "' + texture.name + '".';
+      return `Applied ${action} to texture "${texture.name}".`;
     },
   }),
 
@@ -1210,198 +1141,8 @@ export const paintTools: ToolDefinition[] = [
     },
     parameters: textureLayerManagementParameters,
     status: STATUS_EXPERIMENTAL,
-    async execute(
-      {action, texture_id, layer_name, opacity, blend_mode, target_index},
-      context,
-    ) {
-      const texture = getAndActivateTexture(texture_id);
-      prepareTextureForMutation(context.project!, texture);
-      let result = '';
-      switch (action) {
-        case 'create_layer': {
-          result = runUndoEdit(
-            {textures: [texture], bitmap: true},
-            'Create texture layer',
-            () => {
-              if (!texture.layers_enabled) texture.activateLayers(false);
-              const layer = new TextureLayer(
-                {name: layer_name ?? 'Layer ' + (texture.layers.length + 1)},
-                texture,
-              );
-              layer.setSize(texture.width, texture.height);
-              layer.addForEditing();
-              return 'Created layer "' + layer.name + '".';
-            },
-          );
-          break;
-        }
-        case 'delete_layer': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (texture.layers.length < 2) {
-            throw new Error('The only remaining layer cannot be deleted.');
-          }
-          result = runUndoEdit(
-            {textures: [texture], bitmap: true},
-            'Delete texture layer',
-            () => {
-              layer.remove(false);
-              texture.updateChangesAfterEdit();
-              return 'Deleted layer "' + layer.name + '".';
-            },
-          );
-          break;
-        }
-        case 'duplicate_layer': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          result = runUndoEdit(
-            {textures: [texture], bitmap: true},
-            'Duplicate texture layer',
-            () => {
-              const data = layer.getUndoCopy(true) as TextureLayerData;
-              data.name = layer.name + ' copy';
-              const duplicate = new TextureLayer(data, texture);
-              duplicate.addForEditing();
-              texture.updateLayerChanges(true);
-              return 'Duplicated layer as "' + duplicate.name + '".';
-            },
-          );
-          break;
-        }
-        case 'merge_down': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (texture.layers.indexOf(layer) <= 0) {
-            throw new Error('The bottom layer cannot be merged down.');
-          }
-          result = runUndoEdit(
-            {textures: [texture], bitmap: true},
-            'Merge texture layer down',
-            () => {
-              layer.mergeDown(false);
-              texture.updateChangesAfterEdit();
-              return 'Merged layer "' + layer.name + '" down.';
-            },
-          );
-          break;
-        }
-        case 'set_opacity': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (opacity === undefined)
-            throw new Error('Layer opacity is required.');
-          result = runUndoEdit(
-            {layers: [layer]} as LayerUndoAspects,
-            'Set texture layer opacity',
-            () => {
-              layer.opacity = opacity;
-              texture.updateChangesAfterEdit();
-              return (
-                'Set layer "' + layer.name + '" opacity to ' + opacity + '%.'
-              );
-            },
-          );
-          break;
-        }
-        case 'set_blend_mode': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (blend_mode === undefined)
-            throw new Error('Layer blend mode is required.');
-          result = runUndoEdit(
-            {layers: [layer]} as LayerUndoAspects,
-            'Set texture layer blend mode',
-            () => {
-              layer.blend_mode = blend_mode;
-              texture.updateChangesAfterEdit();
-              return (
-                'Set layer "' +
-                layer.name +
-                '" blend mode to ' +
-                blend_mode +
-                '.'
-              );
-            },
-          );
-          break;
-        }
-        case 'move_layer': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (target_index === undefined)
-            throw new Error('A target layer index is required.');
-          if (target_index >= texture.layers.length) {
-            throw new Error(
-              'Target layer index ' +
-                target_index +
-                ' is outside the 0-' +
-                (texture.layers.length - 1) +
-                ' range.',
-            );
-          }
-          result = runUndoEdit(
-            {textures: [texture]},
-            'Move texture layer',
-            () => {
-              const currentIndex = texture.layers.indexOf(layer);
-              texture.layers.splice(currentIndex, 1);
-              texture.layers.splice(target_index, 0, layer);
-              texture.updateChangesAfterEdit();
-              return (
-                'Moved layer "' +
-                layer.name +
-                '" to index ' +
-                target_index +
-                '.'
-              );
-            },
-          );
-          break;
-        }
-        case 'rename_layer': {
-          const layer = texture.selected_layer;
-          if (!layer) throw new Error('No layer is selected on this texture.');
-          if (layer_name === undefined)
-            throw new Error('A new layer name is required.');
-          result = runUndoEdit(
-            {layers: [layer]} as LayerUndoAspects,
-            'Rename texture layer',
-            () => {
-              const previousName = layer.name;
-              layer.name = layer_name;
-              texture.updateChangesAfterEdit();
-              return (
-                'Renamed layer "' + previousName + '" to "' + layer_name + '".'
-              );
-            },
-          );
-          break;
-        }
-        case 'flatten_layers': {
-          if (!texture.layers_enabled) {
-            throw new Error(
-              'Texture "' + texture.name + '" does not have layers enabled.',
-            );
-          }
-          result = runUndoEdit(
-            {textures: [texture], bitmap: true},
-            'Flatten texture layers',
-            () => {
-              texture.updateLayerChanges(true);
-              texture.layers_enabled = false;
-              texture.selected_layer = null;
-              texture.layers.splice(0, texture.layers.length);
-              UVEditor.vue.layer = null;
-              return 'Flattened all layers on texture "' + texture.name + '".';
-            },
-          );
-          break;
-        }
-      }
-      updateInterfacePanels();
-      BARS.updateConditions();
-      return result;
+    async execute(args, context) {
+      return manageTextureLayer(context.project!, args);
     },
   }),
 ];

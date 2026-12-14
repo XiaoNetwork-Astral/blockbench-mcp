@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {type PaintPoint} from '@/lib/paintMath';
 import {blendModeEnum} from '@/lib/zodObjects';
@@ -38,8 +36,6 @@ export type BrushPreset = {
   blend_mode: z.infer<typeof blendModeEnum>;
   pixel_perfect: boolean;
 };
-
-export type LayerUndoAspects = UndoAspects & {layers?: TextureLayer[]};
 
 type RuntimeStateMemory = {
   get(key: string): unknown;
@@ -406,33 +402,4 @@ export function fillGeometryMask(
     );
   }
   return result;
-}
-
-export function runUndoEdit<T>(
-  aspects: UndoAspects,
-  label: string,
-  callback: () => T,
-): T {
-  Undo.initEdit(aspects);
-  try {
-    const result = callback();
-    Undo.finishEdit(label, aspects);
-    return result;
-  } catch (error) {
-    Undo.cancelEdit();
-    throw error;
-  }
-}
-
-export function runUndoSelection<T>(label: string, callback: () => T): T {
-  const aspects = {texture_selection: true};
-  Undo.initSelection(aspects);
-  try {
-    const result = callback();
-    Undo.finishSelection(label, aspects);
-    return result;
-  } catch (error) {
-    Undo.cancelSelection(true);
-    throw error;
-  }
 }

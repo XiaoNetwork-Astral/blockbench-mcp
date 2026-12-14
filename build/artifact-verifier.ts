@@ -114,7 +114,14 @@ export function verifyBlockbenchPluginArtifact(
     removeItem: () => undefined,
   };
   const sandboxValues: Record<PropertyKey, unknown> = {
-    requireNativeModule: requireNativeOnly,
+    // Registration must work before the user has granted desktop permissions.
+    process: undefined,
+    requireNativeModule(name: string) {
+      if (['process', 'fs', 'net'].includes(name.replace(/^node:/, ''))) {
+        return undefined;
+      }
+      return requireNativeOnly(name);
+    },
     require: requireNativeOnly,
     BBPlugin: pluginApi,
     Plugin: pluginApi,

@@ -71,18 +71,18 @@ describe('YSM geometry merge', () => {
     };
 
     const merged = mergeCompiledGeometry(source, compiled, 'geometry.alex');
-    const geometry = selectGeometry(merged, 'geometry.alex').geometry as any;
-    expect(geometry.description.visible_bounds_width).toBe(5);
-    expect(geometry.description.ysm_private).toBe('keep');
-    expect(geometry.bones.map((bone: any) => bone.name)).toEqual([
-      'Root',
-      'Hat',
-      'Added',
+    const geometry = selectGeometry(merged, 'geometry.alex').geometry;
+    expect(geometry).toHaveProperty('description.visible_bounds_width', 5);
+    expect(geometry).toHaveProperty('description.ysm_private', 'keep');
+    expect(geometry).toHaveProperty('bones', [
+      expect.objectContaining({name: 'Root'}),
+      expect.objectContaining({name: 'Hat'}),
+      expect.objectContaining({name: 'Added'}),
     ]);
-    expect(geometry.bones[0].binding).toBe('keep-root');
-    expect(geometry.bones[1].ysm_private).toEqual({keep: true});
-    expect(geometry.bones[1].rotation).toEqual([0, 15, 0]);
-    expect(geometry.bones[1].cubes[0].origin).toEqual([1, 2, 3]);
+    expect(geometry).toHaveProperty('bones.0.binding', 'keep-root');
+    expect(geometry).toHaveProperty('bones.1.ysm_private', {keep: true});
+    expect(geometry).toHaveProperty('bones.1.rotation', [0, 15, 0]);
+    expect(geometry).toHaveProperty('bones.1.cubes.0.origin', [1, 2, 3]);
     expect(geometryCounts(geometry)).toEqual({bones: 3, cubes: 1});
   });
 

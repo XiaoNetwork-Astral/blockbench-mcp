@@ -31,7 +31,7 @@ export const ikSolverFields = {
     .max(100)
     .optional()
     .describe(
-      'Optional native solver distance threshold in model units. Applies only during this operation; otherwise retains the actual native setting.',
+      'Optional native solver distance threshold in model units. Applies only during this operation when the Blockbench host exposes native solver parameters; otherwise omit this field. Without it, the host default is used.',
     ),
   max_iterations: z
     .number()
@@ -40,7 +40,7 @@ export const ikSolverFields = {
     .max(200)
     .optional()
     .describe(
-      'Optional iteration limit for the native solver, restored after sampling.',
+      'Optional iteration limit for the native solver, restored after sampling when the Blockbench host exposes native solver parameters; otherwise omit this field.',
     ),
   pole: z
     .array(z.number())

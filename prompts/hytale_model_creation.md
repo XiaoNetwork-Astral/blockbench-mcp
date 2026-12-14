@@ -1,78 +1,14 @@
-# Hytale Model Creation Guide
+# Hytale model reference
 
-This guide covers creating 3D models for Hytale using Blockbench with the Hytale plugin.
+Hytale character and prop models use different format IDs and block sizes:
 
-Each operation is a direct tool with its own input schema.
+- `hytale_character`: 64 pixels per block
+- `hytale_prop`: 32 pixels per block
 
-## Format Selection
+The Hytale format limits a model to 255 nodes. `hytale_validate_model` reports the node count and whether it exceeds this limit.
 
-Hytale uses two model formats:
+Hytale-specific cube properties include shading mode (`standard`, `flat`, `fullbright`, or `reflective`) and `double_sided`. `hytale_set_cube_properties` changes these properties, and `hytale_get_cube_properties` reads them. Stretch values are multipliers; `hytale_set_cube_stretch` and `hytale_get_cube_stretch` edit and inspect them. `hytale_create_quad` creates a plane with a selected normal.
 
-### Character Format (`hytale_character`)
-- **Block Size**: 64 pixels
-- **Use Case**: Humanoid/creature models with complex rigs
-- **Features**: Full bone hierarchy, attachments, animations
+The general `create_project`, `add_group`, and `create_cube` tools can be used with Hytale formats. New groups and geometry default to the Outliner root unless a parent is supplied. These are interface facts; this reference does not prescribe a project setup or operation order.
 
-### Prop Format (`hytale_prop`)
-- **Block Size**: 32 pixels
-- **Use Case**: Items, weapons, decorative objects
-- **Features**: Simpler structure, optimized for props
-
-## Key Concepts
-
-### Node Limit
-Hytale has a **maximum of 255 nodes** per model. Nodes include:
-- Groups/bones
-- Individual cubes (excluding the main shape cube of a group)
-
-Use `hytale_validate_model` to check node count.
-
-### Shading Modes
-Cubes support four shading modes:
-- `standard` - Normal lighting (default)
-- `flat` - No lighting/shadows
-- `fullbright` - Always fully lit (emissive effect)
-- `reflective` - Reflective material
-
-Set with `hytale_set_cube_properties`.
-
-### Double-Sided Faces
-Enable `double_sided` on cubes to render both front and back faces. Useful for:
-- Thin planes/quads
-- Cloth/fabric elements
-- Transparency effects
-
-### Stretch vs Size
-Hytale prefers **stretch** over floating-point sizes:
-- Stretch is a multiplier [x, y, z] applied to the base cube
-- Better UV handling than fractional sizes
-- Use `hytale_set_cube_stretch` and `hytale_get_cube_stretch`
-
-### Quads
-Hytale supports single-face quads (2D planes):
-- Created with `hytale_create_quad`
-- Specify normal direction: +X, -X, +Y, -Y, +Z, -Z
-- Automatically double-sided by default
-
-## Workflow
-
-1. **Create Project**: With the Hytale plugin installed, use `create_project` with format `hytale_character` or `hytale_prop` as appropriate.
-2. **Build Skeleton**: Create the bone hierarchy with `add_group`. Root groups need only a name; pass the intended parent group UUID or unique name for child groups.
-3. **Add Geometry**: Use `create_cube` for cubes and `hytale_create_quad` for flat surfaces. Geometry defaults to the Outliner root, so pass its parent group UUID or unique name when it belongs in the skeleton.
-4. **Set Properties**: Apply shading modes and double-sided as needed
-5. **Validate**: Run `hytale_validate_model` before export
-
-## Texture Guidelines
-
-- Character textures: 64x64 or multiples for flipbooks
-- Prop textures: 32x32 or multiples for flipbooks
-- UV size must match texture resolution
-- Use integer positions for pixel-perfect UVs
-
-## Tips
-
-- Keep node count under 255
-- Use stretch for scaling instead of fractional sizes
-- Group related cubes under bones for animation
-- Inspect front, side, top, and three-quarter views for every important attachment; matching in one projection does not prove that parts touch in depth
-- Mark attachment bones with `is_piece: true` using `hytale_set_attachment_piece`
+Character textures commonly start at 64×64 pixels and prop textures at 32×32 pixels. Larger resolutions may be used when appropriate. UV coordinates are interpreted relative to the texture resolution.

@@ -13,15 +13,10 @@ import {
   inventoryYsmMolangExpressions,
 } from '@/lib/ysmMolangDocuments';
 import {editYsmMolangExpressions} from '@/lib/ysmMolangEditing';
+import {createHostMocks} from './helpers/host';
 
-const originals = new Map<string, unknown>();
+const {setGlobal, restore} = createHostMocks();
 let workspace = '';
-
-function replaceGlobal(name: string, value: unknown): void {
-  if (!originals.has(name))
-    originals.set(name, (globalThis as Record<string, unknown>)[name]);
-  (globalThis as Record<string, unknown>)[name] = value;
-}
 
 function hash(value: string): string {
   return createHash('sha256').update(value).digest('hex');
@@ -29,9 +24,9 @@ function hash(value: string): string {
 
 beforeEach(() => {
   workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'blockbench-mcp-ysm-'));
-  replaceGlobal('PathModule', path);
-  replaceGlobal('Settings', {get: () => undefined});
-  replaceGlobal('requireNativeModule', (name: string) => {
+  setGlobal('PathModule', path);
+  setGlobal('Settings', {get: () => undefined});
+  setGlobal('requireNativeModule', (name: string) => {
     if (name === 'fs') return fs;
     if (name === 'crypto') return {createHash};
     return undefined;
@@ -56,12 +51,7 @@ afterEach(() => {
   teardownPluginWorkspace();
   if (workspace && fs.existsSync(workspace))
     fs.rmSync(workspace, {recursive: true, force: true});
-  for (const [name, value] of originals) {
-    if (value === undefined)
-      delete (globalThis as Record<string, unknown>)[name];
-    else (globalThis as Record<string, unknown>)[name] = value;
-  }
-  originals.clear();
+  restore();
 });
 
 function animationText(): string {

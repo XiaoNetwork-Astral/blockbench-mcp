@@ -1,11 +1,7 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
-
 import {createResource} from '@/lib/factories';
-import {findByResourceId, makeResourceId} from '@/lib/resourceUri';
+import {findByResourceId, makeResourceIds} from '@/lib/resourceUri';
 import {getVisibleProject} from '@/src/blockbench/projects';
 import {
-  isHytalePluginInstalled,
   isHytaleFormat,
   getHytaleFormatType,
   getHytaleBlockSize,
@@ -15,6 +11,7 @@ import {
   getHytaleAnimationFPS,
   getCubeShadingMode,
   isCubeDoubleSided,
+  type HytaleCube,
 } from '@/lib/hytale';
 
 function resolveHytaleProject(projectUuid: string): ModelProject {
@@ -37,20 +34,6 @@ function resolveHytaleProject(projectUuid: string): ModelProject {
  * These resources are only functional when the Hytale plugin is installed.
  */
 export function registerHytaleResources() {
-  // Only register if Hytale plugin is available
-  if (!isHytalePluginInstalled()) {
-    console.log(
-      '[MCP] Hytale plugin not detected, skipping Hytale resources registration',
-    );
-    return;
-  }
-
-  console.log('[MCP] Hytale plugin detected, registering Hytale resources');
-
-  // ============================================================================
-  // Hytale Format Info Resource
-  // ============================================================================
-
   createResource('hytale-format', {
     uriTemplate: 'hytale://format/{project}',
     title: 'Hytale Format Information',
@@ -121,10 +104,6 @@ export function registerHytaleResources() {
     },
   });
 
-  // ============================================================================
-  // Hytale Attachments Resource
-  // ============================================================================
-
   createResource('hytale-attachments', {
     uriTemplate: 'hytale://attachments/{project}/{id}',
     title: 'Hytale Attachments',
@@ -137,9 +116,10 @@ export function registerHytaleResources() {
       }
 
       const attachments = getAttachmentCollections();
+      const resourceIds = makeResourceIds(attachments);
       return {
-        resources: attachments.map(a => ({
-          uri: `hytale://attachments/${project.uuid}/${makeResourceId(a, attachments)}`,
+        resources: attachments.map((a, index) => ({
+          uri: `hytale://attachments/${project.uuid}/${resourceIds[index]}`,
           name: a.name,
           description: `Attachment collection${a.texture ? ' with texture' : ''}`,
           mimeType: 'application/json',
@@ -150,7 +130,6 @@ export function registerHytaleResources() {
       resolveHytaleProject(projectUuid);
       const attachments = getAttachmentCollections();
 
-      // If ID provided, find specific attachment
       if (id) {
         const attachment = findByResourceId(attachments, id);
         if (!attachment) {
@@ -165,7 +144,6 @@ export function registerHytaleResources() {
                 uuid: attachment.uuid,
                 name: attachment.name,
                 texture: attachment.texture ?? null,
-                // @ts-ignore - children may exist
                 elementCount: attachment.children?.length ?? 0,
                 exportCodec: attachment.export_codec,
               }),
@@ -175,7 +153,6 @@ export function registerHytaleResources() {
         };
       }
 
-      // Return all attachments
       return {
         contents: [
           {
@@ -186,7 +163,6 @@ export function registerHytaleResources() {
                 uuid: a.uuid,
                 name: a.name,
                 texture: a.texture ?? null,
-                // @ts-ignore - children may exist
                 elementCount: a.children?.length ?? 0,
               })),
             }),
@@ -196,10 +172,6 @@ export function registerHytaleResources() {
       };
     },
   });
-
-  // ============================================================================
-  // Hytale Attachment Pieces Resource
-  // ============================================================================
 
   createResource('hytale-pieces', {
     uriTemplate: 'hytale://pieces/{project}/{id}',
@@ -212,9 +184,10 @@ export function registerHytaleResources() {
       }
 
       const pieces = getAttachmentPieces();
+      const resourceIds = makeResourceIds(pieces);
       return {
-        resources: pieces.map(p => ({
-          uri: `hytale://pieces/${project.uuid}/${makeResourceId(p, pieces)}`,
+        resources: pieces.map((p, index) => ({
+          uri: `hytale://pieces/${project.uuid}/${resourceIds[index]}`,
           name: p.name,
           description: 'Attachment piece bone',
           mimeType: 'application/json',
@@ -225,7 +198,6 @@ export function registerHytaleResources() {
       resolveHytaleProject(projectUuid);
       const pieces = getAttachmentPieces();
 
-      // If ID provided, find specific piece
       if (id) {
         const piece = findByResourceId(pieces, id);
         if (!piece) {
@@ -242,7 +214,6 @@ export function registerHytaleResources() {
                 origin: piece.origin,
                 rotation: piece.rotation,
                 is_piece: true,
-                // @ts-ignore - children property
                 childCount: piece.children?.length ?? 0,
               }),
               mimeType: 'application/json',
@@ -251,7 +222,6 @@ export function registerHytaleResources() {
         };
       }
 
-      // Return all pieces
       return {
         contents: [
           {
@@ -271,10 +241,6 @@ export function registerHytaleResources() {
     },
   });
 
-  // ============================================================================
-  // Hytale Cubes Resource (with Hytale-specific properties)
-  // ============================================================================
-
   createResource('hytale-cubes', {
     uriTemplate: 'hytale://cubes/{project}/{id}',
     title: 'Hytale Cubes',
@@ -285,12 +251,11 @@ export function registerHytaleResources() {
       if (!project || !isHytaleFormat()) {
         return {resources: []};
       }
-
-      // @ts-ignore - Cube is globally available
       const cubes: Cube[] = Cube.all ?? [];
+      const resourceIds = makeResourceIds(cubes);
       return {
-        resources: cubes.map((c: Cube) => ({
-          uri: `hytale://cubes/${project.uuid}/${makeResourceId(c, cubes)}`,
+        resources: cubes.map((c: Cube, index) => ({
+          uri: `hytale://cubes/${project.uuid}/${resourceIds[index]}`,
           name: c.name,
           description: `Shading: ${getCubeShadingMode(c)}, Double-sided: ${isCubeDoubleSided(c)}`,
           mimeType: 'application/json',
@@ -299,10 +264,8 @@ export function registerHytaleResources() {
     },
     async readCallback(uri, {project: projectUuid, id}) {
       resolveHytaleProject(projectUuid);
-      // @ts-ignore - Cube is globally available
       const cubes: Cube[] = Cube.all ?? [];
 
-      // If ID provided, find specific cube
       if (id) {
         const cube = findByResourceId(cubes, id);
         if (!cube) {
@@ -320,7 +283,6 @@ export function registerHytaleResources() {
                 to: cube.to,
                 origin: cube.origin,
                 rotation: cube.rotation,
-                // @ts-ignore - stretch property
                 stretch: cube.stretch ?? [1, 1, 1],
                 shading_mode: getCubeShadingMode(cube),
                 double_sided: isCubeDoubleSided(cube),
@@ -333,7 +295,6 @@ export function registerHytaleResources() {
         };
       }
 
-      // Return all cubes with Hytale properties
       return {
         contents: [
           {
@@ -345,7 +306,6 @@ export function registerHytaleResources() {
                 name: c.name,
                 shading_mode: getCubeShadingMode(c),
                 double_sided: isCubeDoubleSided(c),
-                // @ts-ignore - stretch property
                 stretch: (c as HytaleCube).stretch ?? [1, 1, 1],
               })),
             }),
@@ -355,6 +315,4 @@ export function registerHytaleResources() {
       };
     },
   });
-
-  console.log('[MCP] Hytale resources registered successfully');
 }

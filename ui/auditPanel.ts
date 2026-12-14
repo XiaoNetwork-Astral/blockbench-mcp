@@ -1,4 +1,3 @@
-/// <reference types="blockbench-types" />
 import {
   AuditConfirmationRequiredError,
   auditManager,
@@ -9,7 +8,7 @@ import {
   type AuditTravelPlan,
 } from '@/lib/audit';
 import {PLUGIN_ID, SETTINGS_CATEGORY_ID} from '@/lib/constants';
-import type {IMCPTool} from '@/types';
+import type {ToolDefinition} from '@/lib/factories';
 import {getAuditDefaultScope, getAuditPageSize} from '@/lib/pluginSettings';
 import auditPanelCss from '@/ui/auditPanel.css';
 import auditPanelTemplate from '@/ui/auditPanel.html';
@@ -434,7 +433,9 @@ function showRawDataDialog(
   rawDataDialog.show();
 }
 
-export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
+export function auditPanelSetup(
+  tools: Readonly<Record<string, Pick<ToolDefinition, 'name' | 'description'>>>,
+): Panel {
   if (panel) return panel;
   cssHandle = Blockbench.addCSS(auditPanelCss);
 
@@ -514,29 +515,30 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
         },
       },
       mounted(this: AuditPanelVm) {
-        const vm = this;
-        vm.unsubscribeAudit = auditManager.subscribe((change: AuditChange) => {
-          if (change.type === 'storage') return;
-          if (change.type === 'settings') {
-            vm.applyAuditSettings();
-            return;
-          }
-          if (change.type === 'project') {
-            vm.timelineAnchorId = null;
-            vm.timelineAnchorPhase = null;
-            vm.projects = projectOptions();
-            if (vm.projectScope === 'current') {
-              vm.page = 0;
-              vm.scheduleRefresh(0);
+        this.unsubscribeAudit = auditManager.subscribe(
+          (change: AuditChange) => {
+            if (change.type === 'storage') return;
+            if (change.type === 'settings') {
+              this.applyAuditSettings();
+              return;
             }
-            return;
-          }
-          vm.timelineAnchorId = null;
-          vm.timelineAnchorPhase = null;
-          if (vm.page === 0) vm.scheduleRefresh(120);
-        });
-        void vm.loadPage();
-        vm.$nextTick(scheduleAuditPanelLayout);
+            if (change.type === 'project') {
+              this.timelineAnchorId = null;
+              this.timelineAnchorPhase = null;
+              this.projects = projectOptions();
+              if (this.projectScope === 'current') {
+                this.page = 0;
+                this.scheduleRefresh(0);
+              }
+              return;
+            }
+            this.timelineAnchorId = null;
+            this.timelineAnchorPhase = null;
+            if (this.page === 0) this.scheduleRefresh(120);
+          },
+        );
+        void this.loadPage();
+        this.$nextTick(scheduleAuditPanelLayout);
       },
       beforeDestroy(this: AuditPanelVm) {
         if (this.unsubscribeAudit) this.unsubscribeAudit();
@@ -790,7 +792,7 @@ export function auditPanelSetup(tools: Record<string, IMCPTool>): Panel {
     },
   }) as EventfulPanel;
 
-  movedToListener = panel.on("moved_to", handleAuditPanelMoved);
+  movedToListener = panel.on('moved_to', handleAuditPanelMoved);
   observeAuditPanelSidebar();
   scheduleAuditPanelLayout();
 

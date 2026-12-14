@@ -26,6 +26,16 @@ describe('standalone Blockbench artifact verification', () => {
     ).toThrow('non-native runtime module');
   });
 
+  test('checks registration with desktop permissions unavailable', () => {
+    expect(() =>
+      verifyBlockbenchPluginArtifact(
+        `const version = requireNativeModule("process").version;
+         BBPlugin.register("blockbench_mcp", {version});`,
+        expected,
+      ),
+    ).toThrow('Standalone Blockbench plugin evaluation failed');
+  });
+
   test('rejects native modules that Blockbench does not expose to plugins', () => {
     expect(() =>
       verifyBlockbenchPluginArtifact(

@@ -1,13 +1,11 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
+import {findElementOrThrow} from '@/lib/util';
 import {
   captureScreenshot,
   captureAppScreenshot,
-  findElementOrThrow,
   getEffectiveCameraState,
-} from '@/lib/util';
+} from '@/src/blockbench/render';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
 import {vec3} from '@/lib/zodObjects';
 import type {McpCameraState} from '@/src/blockbench/camera';

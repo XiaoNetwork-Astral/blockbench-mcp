@@ -38,19 +38,11 @@ import {
   getProjectTexture,
   getProjectTextures,
 } from '@/lib/util';
+import {createHostMocks} from './helpers/host';
 
-const originalProject = (globalThis as any).Project;
-const originalTexture = (globalThis as any).Texture;
-const originalFormat = (globalThis as any).Format;
+const {setGlobal, restore} = createHostMocks();
 
-afterEach(() => {
-  if (originalProject === undefined) delete (globalThis as any).Project;
-  else (globalThis as any).Project = originalProject;
-  if (originalTexture === undefined) delete (globalThis as any).Texture;
-  else (globalThis as any).Texture = originalTexture;
-  if (originalFormat === undefined) delete (globalThis as any).Format;
-  else (globalThis as any).Format = originalFormat;
-});
+afterEach(restore);
 
 function faceElement(
   uuid: string,
@@ -72,8 +64,8 @@ describe('scoped texture assignment', () => {
     const first = {id: 0, uuid: 'texture-a', name: 'first'};
     const second = {id: 1, uuid: 'texture-b', name: 'second'};
     const foreign = {id: 2, uuid: 'texture-c', name: 'foreign'};
-    (globalThis as any).Project = {textures: [first, second]};
-    (globalThis as any).Texture = {all: [foreign]};
+    setGlobal('Project', {textures: [first, second]});
+    setGlobal('Texture', {all: [foreign]});
     expect(getProjectTextures()).toEqual([
       first,
       second,
@@ -87,24 +79,24 @@ describe('scoped texture assignment', () => {
   test('rejects duplicate texture names, numeric IDs, and UUIDs', () => {
     const first = {id: 0, uuid: 'texture-a', name: 'skin'};
     const duplicateName = {id: 1, uuid: 'texture-b', name: 'skin'};
-    (globalThis as any).Project = {textures: [first, duplicateName]};
-    (globalThis as any).Texture = {all: [first, duplicateName]};
+    setGlobal('Project', {textures: [first, duplicateName]});
+    setGlobal('Texture', {all: [first, duplicateName]});
     expect(() => getProjectTexture('skin')).toThrow(/ambiguous/i);
 
     const duplicateId = {id: 0, uuid: 'texture-c', name: 'other'};
-    (globalThis as any).Project = {textures: [first, duplicateId]};
+    setGlobal('Project', {textures: [first, duplicateId]});
     expect(() => getProjectTexture('0')).toThrow(/ambiguous/i);
 
     const duplicateUuid = {id: 3, uuid: 'texture-a', name: 'third'};
-    (globalThis as any).Project = {textures: [first, duplicateUuid]};
+    setGlobal('Project', {textures: [first, duplicateUuid]});
     expect(() => getProjectTexture('texture-a')).toThrow(/duplicated/i);
   });
 
   test('rejects misleading non-default assignments in strict single-texture formats', () => {
     const first = {id: 0, uuid: 'texture-a', name: 'first'};
     const second = {id: 1, uuid: 'texture-b', name: 'second'};
-    (globalThis as any).Format = {id: 'bedrock_block', single_texture: true};
-    (globalThis as any).Texture = {getDefault: () => first};
+    setGlobal('Format', {id: 'bedrock_block', single_texture: true});
+    setGlobal('Texture', {getDefault: () => first});
     expect(() =>
       assertFaceTextureAssignmentSupported(second as unknown as Texture),
     ).toThrow(/one project texture/i);
@@ -294,7 +286,7 @@ describe('project file and new tool contracts', () => {
           },
         ],
       }),
-    ) as any;
+    );
     expect(portable.textures[0]).toMatchObject({
       uuid: 'texture-a',
       internal: true,

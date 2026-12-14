@@ -61,6 +61,50 @@ describe('v2 direct tool contract', () => {
     expect(incompatible).toEqual([]);
   });
 
+  test('publishes create_texture fill_color as one array or string branch', () => {
+    const tool = ALL_TOOL_SPECS.find(({name}) => name === 'create_texture');
+    expect(tool).toBeDefined();
+    const schema = z.toJSONSchema(tool!.parameters, {
+      target: 'draft-7',
+      io: 'input',
+    }) as {
+      properties?: {fill_color?: {anyOf?: Array<{type?: string}>}};
+    };
+    expect(schema.properties?.fill_color?.anyOf?.map(({type}) => type)).toEqual(
+      ['array', 'string'],
+    );
+
+    const parameters = tool!.parameters;
+    for (const fill_color of [
+      [12, 34, 56, 255],
+      '#aAbBcC',
+      '#aAbBcCdD',
+      'red',
+    ]) {
+      expect(
+        parameters.safeParse({name: 'test', fill_color, layer_name: 'Base'})
+          .success,
+      ).toBe(true);
+    }
+    for (const fill_color of ['#abc', 'Red', '1,2,3', [12, 34, 56]]) {
+      expect(
+        parameters.safeParse({name: 'test', fill_color, layer_name: 'Base'})
+          .success,
+      ).toBe(false);
+    }
+    expect(
+      parameters.safeParse({name: 'test', fill_color: 'red'}).success,
+    ).toBe(true);
+    expect(
+      parameters.safeParse({
+        name: 'test',
+        fill_color: 'red',
+        layer_name: 'Base',
+        data: 'image.png',
+      }).success,
+    ).toBe(false);
+  });
+
   test('uses the approved replacements and exposes no grouped catalog', () => {
     const names = new Set(ALL_TOOL_SPECS.map(({name}) => name));
     for (const name of removedNames) expect(names.has(name)).toBe(false);

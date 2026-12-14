@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {STATUS_EXPERIMENTAL} from '@/lib/constants';
@@ -31,11 +29,11 @@ import {
   setYsmBinding,
 } from '@/lib/ysmBindings';
 import {getPluginWorkspaceRoot} from '@/lib/pluginWorkspace';
+import {imageContent} from '@/lib/util';
 import {
   captureOffscreenValidationPass,
   getEffectiveCameraState,
-  imageContent,
-} from '@/lib/util';
+} from '@/src/blockbench/render';
 
 const dialectSchema = z
   .enum(['stable_2_6_5', 'dev_3_0_experimental'])
@@ -744,7 +742,7 @@ function simulate(input: SimulationInput) {
     const options: MolangEvaluationOptions = {
       dialect: input.dialect,
       seed: input.seed,
-      bindings: {...input.bindings, ...(step.bindings ?? {})},
+      bindings: {...input.bindings, ...step.bindings},
       variables: input.variables,
       temp: input.temp,
       context: input.context,

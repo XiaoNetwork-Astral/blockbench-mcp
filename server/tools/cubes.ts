@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {cubeSchema} from '@/lib/zodObjects';
@@ -253,11 +251,9 @@ export const cubeTools: ToolDefinition[] = [
       }
       finishCreatedOutlinerEdit('Agent placed cubes', cubes);
       Canvas.updateAll();
-      return await Promise.resolve(
-        JSON.stringify(
-          cubes.map(
-            (cube: Cube) => `Added cube ${cube.name} with ID ${cube.uuid}`,
-          ),
+      return JSON.stringify(
+        cubes.map(
+          (cube: Cube) => `Added cube ${cube.name} with ID ${cube.uuid}`,
         ),
       );
     },

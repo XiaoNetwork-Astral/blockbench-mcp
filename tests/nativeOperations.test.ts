@@ -9,26 +9,11 @@ import {
   resolveImportedControllerTransitions,
 } from '@/src/blockbench/animationControllers';
 import {animationFileTools} from '@/server/tools/animation-files';
+import {createHostMocks} from './helpers/host';
 
-const originals = new Map<string, PropertyDescriptor | undefined>();
+const {setGlobal, restore} = createHostMocks();
 
-function setGlobal(name: string, value: unknown) {
-  if (!originals.has(name))
-    originals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    writable: true,
-    value,
-  });
-}
-
-afterEach(() => {
-  for (const [name, descriptor] of originals) {
-    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-    else Reflect.deleteProperty(globalThis, name);
-  }
-  originals.clear();
-});
+afterEach(restore);
 
 describe('native operation boundaries', () => {
   test('resolves imported forward transitions before an Undo snapshot is taken', () => {

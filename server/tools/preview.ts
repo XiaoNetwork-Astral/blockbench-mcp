@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {resolveUniqueReference} from '@/lib/modelSafety';
 import {previewNodesForProject, type McpPreviewState} from '@/lib/previewState';

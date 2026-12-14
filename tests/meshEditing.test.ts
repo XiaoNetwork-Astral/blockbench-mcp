@@ -8,6 +8,7 @@ import {
   resolveMeshSelection,
   sameMeshEdge,
 } from '@/lib/meshEditing';
+import {installGlobals} from './helpers/host';
 
 const source = {
   vertices: {
@@ -65,26 +66,18 @@ describe('direct mesh editing contracts', () => {
         },
       },
       Undo: {
-        initSelection: () => calls.push('begin'),
+        current_selection_save: undefined as object | undefined,
+        initSelection() {
+          calls.push('begin');
+          this.current_selection_save = {};
+        },
         finishSelection: (label: string) => calls.push(label),
         cancelSelection: () => calls.push('cancel'),
       },
       Canvas: {updateView: () => calls.push('update')},
     };
-    const saved = new Map(
-      Object.keys(globals).map(key => [
-        key,
-        Object.getOwnPropertyDescriptor(globalThis, key),
-      ]),
-    );
+    const restore = installGlobals(globals);
     try {
-      for (const [key, value] of Object.entries(globals)) {
-        Object.defineProperty(globalThis, key, {
-          configurable: true,
-          writable: true,
-          value,
-        });
-      }
       const tool = meshTools.find(
         tool => tool.name === 'select_mesh_elements',
       )!;
@@ -109,10 +102,7 @@ describe('direct mesh editing contracts', () => {
         'Select mesh elements',
       ]);
     } finally {
-      for (const [key, descriptor] of saved) {
-        if (descriptor) Object.defineProperty(globalThis, key, descriptor);
-        else Reflect.deleteProperty(globalThis, key);
-      }
+      restore();
     }
   });
 

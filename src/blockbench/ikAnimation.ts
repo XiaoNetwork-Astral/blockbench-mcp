@@ -34,6 +34,58 @@ export interface IKFrame {
   >;
 }
 
+type NativeIKAnimator = {
+  displayIK: () => unknown;
+  chain?: {
+    solveDistanceThreshold: number;
+    minIterationChange: number;
+    maxIteration: number;
+  };
+};
+
+export function runNativeIK(
+  animator: NativeIKAnimator,
+  options: Pick<IKSamplingOptions, 'solve_tolerance' | 'max_iterations'>,
+): Record<string, number> | null {
+  const chain = animator.chain;
+  if (!chain) {
+    if (
+      options.solve_tolerance !== undefined ||
+      options.max_iterations !== undefined
+    )
+      throw new Error(
+        'This Blockbench host does not expose native IK solver parameters; omit solve_tolerance and max_iterations.',
+      );
+    animator.displayIK();
+    return null;
+  }
+  const previous = {
+    solveDistanceThreshold: chain.solveDistanceThreshold,
+    minIterationChange: chain.minIterationChange,
+    maxIteration: chain.maxIteration,
+  };
+  if (options.solve_tolerance !== undefined) {
+    chain.solveDistanceThreshold = options.solve_tolerance;
+    chain.minIterationChange = Math.min(
+      chain.minIterationChange,
+      options.solve_tolerance / 10,
+    );
+  }
+  if (options.max_iterations !== undefined)
+    chain.maxIteration = options.max_iterations;
+  const parameters = {
+    distance_threshold: chain.solveDistanceThreshold,
+    min_iteration_change: chain.minIterationChange,
+    max_iterations: chain.maxIteration,
+  };
+  try {
+    animator.displayIK();
+  } finally {
+    Object.assign(chain, previous);
+  }
+  return parameters;
+}
+
 const three = () =>
   (globalThis as typeof globalThis & {THREE: typeof import('three')}).THREE;
 const nativeAnimationClass = () =>
@@ -233,39 +285,10 @@ export function sampleIKFrames(
               `No native IK solver exists for "${chain.controller.name}".`,
             );
           animator.getElement?.();
-          const nativeChain = (
-            animator as typeof animator & {
-              chain: {
-                solveDistanceThreshold: number;
-                minIterationChange: number;
-                maxIteration: number;
-              };
-            }
-          ).chain;
-          const previousPrecision = {
-            solveDistanceThreshold: nativeChain.solveDistanceThreshold,
-            minIterationChange: nativeChain.minIterationChange,
-            maxIteration: nativeChain.maxIteration,
-          };
-          if (options.solve_tolerance !== undefined) {
-            nativeChain.solveDistanceThreshold = options.solve_tolerance;
-            nativeChain.minIterationChange = Math.min(
-              nativeChain.minIterationChange,
-              options.solve_tolerance / 10,
-            );
-          }
-          if (options.max_iterations !== undefined)
-            nativeChain.maxIteration = options.max_iterations;
-          const solverParameters = {
-            distance_threshold: nativeChain.solveDistanceThreshold,
-            min_iteration_change: nativeChain.minIterationChange,
-            max_iterations: nativeChain.maxIteration,
-          };
-          try {
-            animator.displayIK();
-          } finally {
-            Object.assign(nativeChain, previousPrecision);
-          }
+          const solverParameters = runNativeIK(
+            animator as NativeIKAnimator,
+            options,
+          );
           const endpoint = chain.endpoint.scene_object.getWorldPosition(
             new T.Vector3(),
           );

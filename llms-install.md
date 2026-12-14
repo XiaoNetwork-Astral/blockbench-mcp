@@ -1,12 +1,16 @@
 # Blockbench MCP Installation and Connection
 
-Run `bun install` and `bun run build`, then select “File → Plugins → Load Plugin from File” in the Blockbench desktop application and load `dist/blockbench_mcp.js`. Do not rename the file.
+Run `bun install --frozen-lockfile --ignore-scripts` and `bun run build`. In Blockbench, select “File → Plugins → Load Plugin from File” and load `dist/blockbench_mcp.js`. Keep the filename unchanged.
 
-The default address is `http://127.0.0.1:3000/bb-mcp`, and Bearer authentication is enabled by default. View the token in Blockbench's “Blockbench MCP” settings. Do not commit a real token to the repository.
+## Connect a client
 
-## Codex
+Choose Streamable HTTP in your MCP client and enter `http://127.0.0.1:3000/bb-mcp`. Bearer authentication is enabled by default. Copy the token from Blockbench's “Blockbench MCP” settings to the client's secret store. The client sends `Authorization: Bearer <token>` with each request.
 
-Storing the token in an environment variable is recommended:
+Use `list_projects` to verify the connection without changing a model. After changing the bind address, port, path, authentication, or token, restart the MCP server from Blockbench's Tools menu and reconnect the client.
+
+## Optional client examples
+
+Keep configuration local to your client. Do not put tokens in project files. For example, a Codex client can read the token from an environment variable.
 
 ```toml
 [mcp_servers.blockbench]
@@ -14,10 +18,24 @@ url = "http://127.0.0.1:3000/bb-mcp"
 bearer_token_env_var = "BLOCKBENCH_MCP_TOKEN"
 ```
 
-You can also use `http_headers = { Authorization = "Bearer <BLOCKBENCH_MCP_TOKEN>" }`. Restart Codex or create a new task after changing the configuration.
+VS Code users can put the following in their personal MCP configuration to enter the token when prompted.
 
-## Other Clients
-
-VS Code can use the repository's `.vscode/mcp.json` directly and will ask for the token when connecting. For other clients, select Streamable HTTP and send `Authorization: Bearer <token>`.
-
-After changing the bind address, port, path, authentication, or token, restart the MCP server from Blockbench's Tools menu and reconnect the client.
+```json
+{
+  "servers": {
+    "blockbench": {
+      "type": "http",
+      "url": "http://127.0.0.1:3000/bb-mcp",
+      "headers": {"Authorization": "Bearer ${input:blockbench-mcp-token}"}
+    }
+  },
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "blockbench-mcp-token",
+      "description": "Blockbench MCP token",
+      "password": true
+    }
+  ]
+}
+```

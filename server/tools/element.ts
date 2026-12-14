@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {
@@ -8,6 +6,9 @@ import {
   findTextureOrThrow,
 } from '@/lib/util';
 import {STATUS_EXPERIMENTAL, STATUS_STABLE} from '@/lib/constants';
+import {collectionTools} from '@/server/tools/collections';
+import {editSelection} from '@/lib/undoSafety';
+import {getElementType} from '@/src/blockbench/elementProperties';
 import {elementIdSchema, vec3, autoUvEnum} from '@/lib/zodObjects';
 import {
   collectOutlinerSubtree,
@@ -207,27 +208,6 @@ export const reparentElementParameters = z.object({
     ),
 });
 
-export const listCollectionsParameters = z.object({
-  include_members: z.boolean().optional().default(true),
-});
-
-export const editCollectionParameters = z.object({
-  operation: z.enum(['create', 'update', 'remove']),
-  collection: z
-    .string()
-    .optional()
-    .describe(
-      'Collection UUID or unique name. Required for update and remove.',
-    ),
-  name: z.string().min(1).optional(),
-  members: z
-    .array(elementIdSchema)
-    .optional()
-    .describe(
-      'Replacement member UUIDs or unique names. An empty array clears membership.',
-    ),
-});
-
 export const elementTools: ToolDefinition[] = [
   defineTool({
     name: 'remove_element',
@@ -324,16 +304,16 @@ export const elementTools: ToolDefinition[] = [
     parameters: listOutlineParameters,
     status: STATUS_STABLE,
     async execute({include_cubes, include_meshes, max_depth}) {
-      interface IOutlineNode {
+      interface OutlineNode {
         name: string;
         uuid: string;
         type: 'cube' | 'mesh' | 'group';
-        children?: IOutlineNode[];
+        children?: OutlineNode[];
       }
       const truncated: string[] = [];
-      const nodeFor = (el: unknown, depth: number): IOutlineNode | null => {
+      const nodeFor = (el: unknown, depth: number): OutlineNode | null => {
         if (el instanceof Group) {
-          const node: IOutlineNode = {
+          const node: OutlineNode = {
             name: el.name,
             uuid: el.uuid,
             type: 'group',
@@ -362,7 +342,7 @@ export const elementTools: ToolDefinition[] = [
       };
       const roots = Outliner.root
         .map(el => nodeFor(el, 0))
-        .filter((n): n is IOutlineNode => n !== null);
+        .filter((n): n is OutlineNode => n !== null);
       const counts = {
         groups: Group.all.length,
         cubes: Cube.all.length,
@@ -486,7 +466,7 @@ export const elementTools: ToolDefinition[] = [
           ? Group.all.filter((g: Group) => g.selected)
           : Group.all),
       ];
-      const matches: IElementMatch[] = [];
+      const matches: ElementMatch[] = [];
       for (const el of candidates) {
         if (matches.length >= limit) break;
         const elType = getElementType(el);
@@ -529,33 +509,25 @@ export const elementTools: ToolDefinition[] = [
     status: STATUS_STABLE,
     async execute({type, add_to_selection, parent_group}) {
       const parentScope = parent_group ? findGroupOrThrow(parent_group) : null;
-      const pool: Array<Cube | Mesh | Group> = (() => {
-        if (type === 'cube') return [...Cube.all];
-        if (type === 'mesh') return [...Mesh.all];
-        return [...Group.all];
-      })();
+      const pool =
+        type === 'cube' ? Cube.all : type === 'mesh' ? Mesh.all : Group.all;
       const targets = parentScope
         ? pool.filter(el => isDescendantOf(el, parentScope))
         : pool;
-      if (!add_to_selection) {
-        // @ts-ignore - selected method available on element classes
-        Cube.all.forEach((c: Cube) => c.selected && c.unselect?.());
-        // @ts-ignore - selected method available on element classes
-        Mesh.all.forEach((m: Mesh) => m.selected && m.unselect?.());
-        Group.all.forEach((g: Group) => {
-          if (g.selected) g.selected = false;
-        });
-      }
-      for (const el of targets) {
-        if (el instanceof Group) {
-          el.selected = true;
-          continue;
+      editSelection('Select all of type', () => {
+        if (!add_to_selection) unselectAllElements();
+        for (const el of targets) {
+          if (el.selected) continue;
+          if (el instanceof Group) {
+            // Group.markAsSelected() also selects its descendants.
+            el.selected = true;
+            Group.multi_selected.safePush(el);
+          } else {
+            el.markAsSelected();
+          }
         }
-        // @ts-ignore - select method available on outliner elements
-        el.select?.({shiftKey: true});
-      }
-      updateSelection();
-      Canvas.updateAll();
+        updateSelection();
+      });
       return JSON.stringify(
         {
           type,
@@ -580,7 +552,7 @@ export const elementTools: ToolDefinition[] = [
     status: STATUS_STABLE,
     async execute({texture, include_face_keys}) {
       const tex = findTextureOrThrow(texture);
-      const matches: IFilterByMaterialMatch[] = [];
+      const matches: FilterByMaterialMatch[] = [];
       for (const cube of Cube.all) {
         const faceKeys: string[] = [];
         for (const [key, face] of Object.entries(cube.faces ?? {})) {
@@ -935,7 +907,7 @@ export const elementTools: ToolDefinition[] = [
           }
         }
       } catch (error) {
-        (Undo.cancelEdit as unknown as (revertChanges?: boolean) => void)(true);
+        Undo.cancelEdit(true);
         throw error;
       }
       Undo.finishEdit('Reparent element', {
@@ -958,106 +930,21 @@ export const elementTools: ToolDefinition[] = [
       );
     },
   }),
-
-  defineTool({
-    name: 'list_collections',
-    description:
-      'Lists Blockbench Collections, which organize elements independently from the Outliner and bone hierarchy.',
-    annotations: {title: 'List Collections', readOnlyHint: true},
-    parameters: listCollectionsParameters,
-    status: STATUS_STABLE,
-    async execute({include_members}) {
-      return JSON.stringify(
-        {
-          count: Collection.all.length,
-          collections: Collection.all.map(collection =>
-            describeCollection(collection, include_members),
-          ),
-        },
-        null,
-        2,
-      );
-    },
-  }),
-
-  defineTool({
-    name: 'edit_collection',
-    description:
-      'Creates, renames, replaces the members of, or removes one editor-only Collection without changing Outliner parents or bones.',
-    annotations: {title: 'Edit Collection', destructiveHint: true},
-    parameters: editCollectionParameters,
-    status: STATUS_STABLE,
-    async execute({operation, collection: reference, name, members}) {
-      if (operation === 'create') {
-        if (!name) throw new Error('Creating a Collection requires name.');
-        const resolvedMembers = collectionMembers(members ?? []);
-        Undo.initEdit({collections: []});
-        const collection = new Collection({
-          name,
-          children: resolvedMembers.map(member => member.uuid),
-        }).add();
-        Undo.finishEdit('Agent created collection', {
-          collections: [collection],
-        });
-        return JSON.stringify(describeCollection(collection), null, 2);
-      }
-      if (!reference) {
-        throw new Error(
-          `${operation} requires a Collection UUID or unique name.`,
-        );
-      }
-      const collection = findCollectionOrThrow(reference);
-      if (operation === 'remove') {
-        Undo.initEdit({collections: [collection]});
-        Collection.all.splice(Collection.all.indexOf(collection), 1);
-        Undo.finishEdit('Agent removed collection');
-        return JSON.stringify(
-          {
-            removed: {uuid: collection.uuid, name: collection.name},
-          },
-          null,
-          2,
-        );
-      }
-      Undo.initEdit({collections: [collection]});
-      if (name !== undefined) collection.name = name;
-      if (members !== undefined) {
-        collection.children.splice(
-          0,
-          collection.children.length,
-          ...collectionMembers(members).map(member => member.uuid),
-        );
-      }
-      (
-        collection as Collection & {
-          saved: boolean;
-        }
-      ).saved = false;
-      Undo.finishEdit('Agent edited collection', {collections: [collection]});
-      return JSON.stringify(describeCollection(collection), null, 2);
-    },
-  }),
+  ...collectionTools,
 ];
 
-interface IElementMatch {
+interface ElementMatch {
   uuid: string;
   name: string;
   type: 'cube' | 'mesh' | 'group';
   parent: string | null;
 }
 
-interface IFilterByMaterialMatch {
+interface FilterByMaterialMatch {
   uuid: string;
   name: string;
   type: 'cube' | 'mesh';
   faces?: string[];
-}
-
-function getElementType(el: unknown): 'cube' | 'mesh' | 'group' | null {
-  if (el instanceof Cube) return 'cube';
-  if (el instanceof Mesh) return 'mesh';
-  if (el instanceof Group) return 'group';
-  return null;
 }
 
 function getParentName(el: {parent?: unknown}): string | null {
@@ -1073,54 +960,6 @@ function isDescendantOf(el: {parent?: unknown}, targetGroup: Group): boolean {
     current = current.parent as {parent?: unknown};
   }
   return false;
-}
-
-function findCollectionOrThrow(reference: string): Collection {
-  const byUuid = Collection.all.filter(
-    collection => collection.uuid === reference,
-  );
-  if (byUuid.length === 1) return byUuid[0];
-  if (byUuid.length > 1) {
-    throw new Error(
-      `Collection UUID "${reference}" is duplicated (${byUuid.length} matches).`,
-    );
-  }
-  const byName = Collection.all.filter(
-    collection => collection.name === reference,
-  );
-  if (byName.length === 1) return byName[0];
-  if (byName.length > 1) {
-    throw new Error(
-      `Collection name "${reference}" is ambiguous. Use an exact UUID from list_collections.`,
-    );
-  }
-  throw new Error(
-    `Collection "${reference}" not found. Use list_collections first.`,
-  );
-}
-
-function collectionMembers(references: string[]): OutlinerNode[] {
-  return Array.from(
-    new Set(references.map(reference => findElementOrThrow(reference))),
-  );
-}
-
-function describeCollection(collection: Collection, includeMembers = true) {
-  const members = collection.getChildren();
-  return {
-    uuid: collection.uuid,
-    name: collection.name,
-    member_count: members.length,
-    ...(includeMembers
-      ? {
-          members: members.map(member => ({
-            uuid: member.uuid,
-            name: member.name,
-            type: getElementType(member) ?? member.type,
-          })),
-        }
-      : {}),
-  };
 }
 
 function cubeSize(cube: Cube): [number, number, number] {

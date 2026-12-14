@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'bun:test';
-import {findByResourceId, makeResourceId} from '@/lib/resourceUri';
+import {findByResourceId, makeResourceIds} from '@/lib/resourceUri';
 
 describe('MCP resource identity', () => {
   const first = {
@@ -13,8 +13,10 @@ describe('MCP resource identity', () => {
 
   test('emits and resolves collision-qualified resource IDs', () => {
     const items = [first, second];
-    expect(makeResourceId(first, items)).toBe('main-skin~aaaaaaaa');
-    expect(makeResourceId(second, items)).toBe('main-skin~bbbbbbbb');
+    expect(makeResourceIds(items)).toEqual([
+      'main-skin~aaaaaaaa',
+      'main-skin~bbbbbbbb',
+    ]);
     expect(findByResourceId(items, 'main-skin~aaaaaaaa')).toBe(first);
   });
 
@@ -29,8 +31,55 @@ describe('MCP resource identity', () => {
     expect(() => findByResourceId([first, duplicate], first.uuid)).toThrow(
       /UUID.*duplicated/i,
     );
-    expect(() => makeResourceId(first, [first, duplicate])).toThrow(
+    expect(() => makeResourceIds([first, duplicate])).toThrow(
       /UUID.*duplicated/i,
     );
+  });
+
+  test("a name matching another resource's UUID cannot shadow its identity", () => {
+    const items = [first, {...second, name: first.uuid}];
+    const ids = makeResourceIds(items);
+    expect(findByResourceId(items, ids[1])).toBe(items[1]);
+  });
+
+  test('builds IDs with one linear read of each UUID and name', () => {
+    let uuidReads = 0;
+    let nameReads = 0;
+    const items = Array.from({length: 100}, (_, index) => ({
+      get uuid() {
+        uuidReads++;
+        return `uuid-${index}`;
+      },
+      get name() {
+        nameReads++;
+        return `Item ${index}`;
+      },
+    }));
+
+    const ids = makeResourceIds(items);
+
+    expect(ids).toHaveLength(items.length);
+    expect(uuidReads).toBe(items.length);
+    expect(nameReads).toBe(items.length);
+  });
+
+  test('uses full UUIDs when colliding slugs also share the short UUID prefix', () => {
+    const first = {
+      uuid: 'aaaaaaaa-1111-1111-1111-111111111111',
+      name: 'Main Skin',
+    };
+    const second = {
+      uuid: 'aaaaaaaa-2222-2222-2222-222222222222',
+      name: 'Main Skin',
+    };
+    const items = [first, second];
+    const ids = makeResourceIds(items);
+
+    expect(ids).toEqual([
+      `main-skin~${first.uuid}`,
+      `main-skin~${second.uuid}`,
+    ]);
+    expect(findByResourceId(items, ids[0])).toBe(first);
+    expect(findByResourceId(items, ids[1])).toBe(second);
   });
 });

@@ -1,10 +1,8 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {
   captureOffscreenValidationPass,
   type OffscreenRenderPass,
-} from '@/lib/util';
+} from '@/src/blockbench/render';
 import {
   extractNodeGeometry,
   geometricDescendants,

@@ -59,6 +59,7 @@ export function applyMaterialChannelAssignments(
 export function safeMaterialFileStem(name: string): string {
   const stem = name
     .trim()
+    // oxlint-disable-next-line no-control-regex -- Reject filesystem control characters in material names.
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_')
     .replace(/[. ]+$/g, '');
   return stem || 'material';

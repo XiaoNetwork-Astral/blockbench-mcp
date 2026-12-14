@@ -1,4 +1,3 @@
-/// <reference types="blockbench-types/generated/animations/animation_codec" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {

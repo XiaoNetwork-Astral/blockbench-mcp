@@ -1,19 +1,15 @@
 import {afterEach, beforeEach, describe, expect, test} from 'bun:test';
 import {auditManager} from '@/lib/audit';
+import {createHostMocks} from './helpers/host';
 
-let originalProject: unknown;
+const {setGlobal, restore} = createHostMocks();
 
 beforeEach(async () => {
-  originalProject = (globalThis as {Project?: unknown}).Project;
   await auditManager.clearHistory();
 });
 
 afterEach(async () => {
-  if (originalProject === undefined) {
-    delete (globalThis as {Project?: unknown}).Project;
-  } else {
-    (globalThis as {Project?: unknown}).Project = originalProject;
-  }
+  restore();
   await auditManager.clearHistory();
 });
 
@@ -28,12 +24,12 @@ describe('read-only audit overhead', () => {
         return Reflect.get(target, property, receiver);
       },
     });
-    (globalThis as {Project?: unknown}).Project = {
+    setGlobal('Project', {
       uuid: 'slow-project',
       name: 'Large Undo History',
       save_path: '',
       undo: {history, index: 2},
-    };
+    });
 
     const handle = auditManager.beginMcpOperation({
       toolName: 'inspect_projects',

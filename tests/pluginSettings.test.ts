@@ -6,34 +6,29 @@ import {
   getMcpAuthEnabled,
   getMcpAuthToken,
 } from '@/lib/pluginSettings';
+import {createHostMocks} from './helpers/host';
 
-const originalSettings = (globalThis as any).Settings;
+const {setGlobal, restore} = createHostMocks();
 
 function installSettings(values: Record<string, unknown>): void {
-  (globalThis as any).Settings = {
+  setGlobal('Settings', {
     get(id: string) {
       return values[id];
     },
-  };
+  });
 }
 
-afterEach(() => {
-  if (originalSettings === undefined) {
-    delete (globalThis as any).Settings;
-  } else {
-    (globalThis as any).Settings = originalSettings;
-  }
-});
+afterEach(restore);
 
 describe('MCP authentication settings', () => {
   test("reads Blockbench's persisted object shape when restoring a token", () => {
     const token = 'd'.repeat(64);
-    (globalThis as any).Settings = {
+    setGlobal('Settings', {
       stored: {[MCP_AUTH_TOKEN_SETTING]: {value: `  ${token}  `}},
       get() {
         return undefined;
       },
-    };
+    });
 
     expect(getInitialMcpAuthToken()).toBe(token);
   });

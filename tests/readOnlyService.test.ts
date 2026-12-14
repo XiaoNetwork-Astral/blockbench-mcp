@@ -1,4 +1,5 @@
-import {describe, expect, test} from 'bun:test';
+import {afterEach, describe, expect, test} from 'bun:test';
+import {createHostMocks} from './helpers/host';
 import {
   isProjectReadOnly,
   projectReadOnlyKey,
@@ -9,13 +10,17 @@ function project(uuid: string, path = ''): ModelProject {
   return {uuid, save_path: path} as ModelProject;
 }
 
+const {setGlobal, restore} = createHostMocks();
+
+afterEach(restore);
+
 function installStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));
-  (globalThis as any).localStorage = {
+  setGlobal('localStorage', {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
     removeItem: (key: string) => values.delete(key),
-  };
+  });
   return values;
 }
 

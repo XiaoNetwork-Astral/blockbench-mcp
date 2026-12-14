@@ -5,21 +5,11 @@ import {
   selectProject,
 } from '@/src/blockbench/projects';
 import {runMutation} from '@/src/runtime/mutationQueue';
+import {createHostMocks} from './helpers/host';
 
-const testGlobals = globalThis as typeof globalThis & {
-  ModelProject?: unknown;
-  Blockbench?: unknown;
-};
-const previousModelProject = testGlobals.ModelProject;
-const previousBlockbench = testGlobals.Blockbench;
+const {setGlobal, restore} = createHostMocks();
 
-afterEach(() => {
-  if (previousModelProject === undefined)
-    delete (globalThis as any).ModelProject;
-  else (globalThis as any).ModelProject = previousModelProject;
-  if (previousBlockbench === undefined) delete (globalThis as any).Blockbench;
-  else (globalThis as any).Blockbench = previousBlockbench;
-});
+afterEach(restore);
 
 function project(uuid: string, name: string, selected = false): ModelProject {
   return {
@@ -28,14 +18,12 @@ function project(uuid: string, name: string, selected = false): ModelProject {
     selected,
     save_path: '',
     export_path: '',
-    select(this: {selected: boolean}) {
-      for (const item of (globalThis as any).ModelProject.all as Array<{
-        selected: boolean;
-      }>) {
+    select(this: ModelProject) {
+      for (const item of ModelProject.all) {
         item.selected = false;
       }
       this.selected = true;
-      (globalThis as any).Blockbench.Project = this;
+      Blockbench.Project = this;
       return this;
     },
   } as unknown as ModelProject;
@@ -45,8 +33,8 @@ describe('v2 visible project adapter', () => {
   test('uses the visibly selected tab instead of connection-owned state', () => {
     const first = project('first', 'First');
     const second = project('second', 'Second', true);
-    (globalThis as any).ModelProject = {all: [first, second]};
-    (globalThis as any).Blockbench = {Project: first};
+    setGlobal('ModelProject', {all: [first, second]});
+    setGlobal('Blockbench', {Project: first});
 
     expect(getVisibleProject()).toBe(second);
   });
@@ -54,8 +42,8 @@ describe('v2 visible project adapter', () => {
   test('resolves exact UUIDs or unique exact names and rejects ambiguity', () => {
     const first = project('first', 'Duplicate');
     const second = project('second', 'Duplicate');
-    (globalThis as any).ModelProject = {all: [first, second]};
-    (globalThis as any).Blockbench = {Project: first};
+    setGlobal('ModelProject', {all: [first, second]});
+    setGlobal('Blockbench', {Project: first});
 
     expect(resolveOpenProject('second')).toBe(second);
     expect(() => resolveOpenProject('Duplicate')).toThrow(/ambiguous/i);
@@ -64,8 +52,8 @@ describe('v2 visible project adapter', () => {
   test('select_project visibly selects the resolved tab', () => {
     const first = project('first', 'First', true);
     const second = project('second', 'Second');
-    (globalThis as any).ModelProject = {all: [first, second]};
-    (globalThis as any).Blockbench = {Project: first};
+    setGlobal('ModelProject', {all: [first, second]});
+    setGlobal('Blockbench', {Project: first});
 
     expect(selectProject('second')).toBe(second);
     expect(getVisibleProject()).toBe(second);

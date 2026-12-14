@@ -1,5 +1,3 @@
-/// <reference types="three" />
-/// <reference types="blockbench-types" />
 import {z} from 'zod';
 import {defineTool, type ToolDefinition} from '@/lib/factories';
 import {findMeshOrThrow, getMeshOrSelected} from '@/lib/util';
@@ -13,11 +11,6 @@ import {
   faceKeysOptionalSchema,
 } from '@/lib/zodObjects';
 
-// ============================================================================
-// UV Tool Parameter Schemas
-// ============================================================================
-
-/** Parameters for setting mesh UV */
 export const setMeshUvParametersSchema = z.object({
   mesh_id: meshIdSchema,
   face_key: z.string().describe('Face key to set UV for.'),
@@ -29,7 +22,6 @@ export const setMeshUvParametersSchema = z.object({
     .describe('UV coordinates for each vertex of the face.'),
 });
 
-/** Parameters for auto UV mesh */
 export const autoUvMeshParametersSchema = z.object({
   mesh_id: meshIdOptionalSchema,
   mode: uvMappingModeEnum
@@ -42,7 +34,6 @@ export const autoUvMeshParametersSchema = z.object({
   ),
 });
 
-/** Parameters for rotating mesh UV */
 export const rotateMeshUvParametersSchema = z.object({
   mesh_id: meshIdOptionalSchema,
   angle: uvRotationAngleEnum
@@ -53,13 +44,6 @@ export const rotateMeshUvParametersSchema = z.object({
   ),
 });
 
-// ============================================================================
-// UV Tool Docs
-// ============================================================================
-
-// ============================================================================
-// UV Tool Docs
-// ============================================================================
 export const uvTools: ToolDefinition[] = [
   defineTool({
     name: 'set_mesh_uv',
@@ -77,7 +61,6 @@ export const uvTools: ToolDefinition[] = [
         throw new Error(`Face with key "${face_key}" not found in mesh.`);
       }
       Undo.initEdit({elements: [mesh]});
-      // Set UV coordinates for each vertex
       Object.entries(uv_mapping).forEach(([vkey, uv]) => {
         if (face.vertices.includes(vkey)) {
           face.uv[vkey] = uv as ArrayVector2;
@@ -126,14 +109,11 @@ export const uvTools: ToolDefinition[] = [
         }
       } else {
         Undo.initEdit({elements: [mesh]});
-        // Manual UV mapping based on mode
         selectedFaces.forEach((fkey: string) => {
           const face = mesh.faces[fkey];
           if (mode === 'unwrap') {
-            // Simple planar unwrap
             UVEditor.setAutoSize(null, true, [fkey]);
           } else if (mode === 'cylinder') {
-            // Cylindrical mapping
             const vertices = face.getSortedVertices();
             vertices.forEach(vkey => {
               const vertex = mesh.vertices[vkey];
@@ -144,7 +124,6 @@ export const uvTools: ToolDefinition[] = [
               face.uv[vkey] = [u, v];
             });
           } else if (mode === 'sphere') {
-            // Spherical mapping
             const vertices = face.getSortedVertices();
             vertices.forEach(vkey => {
               const vertex = mesh.vertices[vkey];
